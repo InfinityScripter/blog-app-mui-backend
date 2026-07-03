@@ -57,6 +57,12 @@ jobs:
             corepack prepare yarn@1.22.22 --activate
             yarn install --frozen-lockfile
 
+            # The global yarn cache (/usr/local/share/.cache/yarn) is only
+            # used by `yarn install` above and otherwise grows on every push —
+            # it hit 1.8G on the 9.6G VDS disk (96% full on 2026-07-04).
+            # Clean it right after install so it never accumulates.
+            yarn cache clean
+
             # Abort the deploy if the build fails — do NOT restart onto a stale
             # or incomplete .next (e.g. an OOM-killed type-check leaves the
             # server build missing and every new route 500s).
