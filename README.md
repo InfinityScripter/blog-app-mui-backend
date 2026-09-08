@@ -94,7 +94,7 @@ src/models/ + src/lib/db.ts  ← доступ к данным: активные 
 | GET             | `/list`                 | public (JWT опц.), ≤60/мин | Список постов. Без токена — только published; юзер видит свои, admin — все. Пагинация `?page&limit` опциональна |
 | GET             | `/details?title={slug}` | public                     | Пост по слагу заголовка                                                                                         |
 | GET             | `/latest?title={slug}`  | public                     | Свежие посты, кроме текущего                                                                                    |
-| GET             | `/search?query={q}`     | public (JWT опц.), ≤30/мин | Поиск                                                                                                           |
+| GET             | `/search?query={q}`     | public (JWT опц.), ≤30/мин | Поиск по заголовку и тексту через OpenSearch (см. «Поиск постов»); без OpenSearch — LIKE по заголовку           |
 | POST            | `/new`                  | JWT                        | Создать пост (этим же путём публикует новостной бот)                                                            |
 | PATCH/PUT       | `/{id}/edit`            | JWT, владелец              | Обновить пост                                                                                                   |
 | DELETE          | `/{id}/delete`          | JWT, владелец              | Удалить пост                                                                                                    |
@@ -198,6 +198,22 @@ PostgreSQL 14+. Схема живёт в **версионированных ми
 - Отдельная БД `dogs_teacher` (пул в `lib/dogs-db.ts`, свой реестр миграций и журнал): клиенты, слоты, заявки, push-подписки.
 - В тестах (`NODE_ENV=test`) вместо реального Postgres поднимается **pg-mem** — поэтому `pg-mem` лежит в `dependencies` (его импортирует `lib/db.ts`).
 
+## Поиск постов (OpenSearch)
+
+`GET /api/post/search` ходит в OpenSearch: индекс `posts` (`src/lib/opensearch.ts` — маппинг с анализаторами `russian` + `english` как multi-field), запрос `multi_match` по `title^3` и `content` (HTML вырезан при индексации), фильтр `published` в публичном режиме и `authorId` в dashboard-режиме (`src/services/post-search.ts`). OpenSearch возвращает ранжированные id, посты по ним дочитываются из Postgres. Индекс синхронизируется в `Post.save()` / `Post.findByIdAndDelete()` — ошибка OpenSearch логируется, запись в Postgres не падает. Если `OPENSEARCH_URL` не задан или узел недоступен, поиск падает обратно на старый Postgres-поиск по заголовку (в лог пишется предупреждение).
+
+Локально:
+
+```sh
+docker compose up -d        # один узел OpenSearch 2.19 на :9200, без авторизации
+echo 'OPENSEARCH_URL=http://localhost:9200' >> .env
+yarn reindex                # полная переиндексация posts → индекс (нужны DATABASE_URL и OPENSEARCH_URL)
+```
+
+`docker compose` читает `.env` из этой папки для подстановки — если в нём есть строки не вида `KEY=value`, запускать с `--env-file /dev/null`. Тест на живом узле: `OPENSEARCH_TEST_URL=http://localhost:9200 yarn test --testPathPattern=integration/opensearch` (без переменной пропускается).
+
+Для прода на VDS нужно: поднять OpenSearch рядом с бэком (тот же `docker-compose.yml`, порт 9200 закрыть файрволом — security-плагин выключен; 512 МБ heap, на 4 ГБ VDS хватает), добавить `OPENSEARCH_URL=http://localhost:9200` в `.env.production`, после первого деплоя один раз выполнить `yarn reindex` в `/opt/blog-app/backend/`. До этого прод продолжает искать через Postgres — фича включается только переменной окружения.
+
 ## Локальный запуск
 
 1. Поставить PostgreSQL (brew: `brew install postgresql@16 && brew services start postgresql@16`, либо Docker) и создать базы:
@@ -227,6 +243,7 @@ PostgreSQL 14+. Схема живёт в **версионированных ми
 | Группа        | Переменные                                                                                                                                                                                                                           | Зачем                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
 | БД            | `DATABASE_URL`, `DOGS_DATABASE_URL`                                                                                                                                                                                                  | Подключения к `blog_app` и `dogs_teacher`           |
+| Поиск         | `OPENSEARCH_URL`                                                                                                                                                                                                                     | Узел OpenSearch; не задан — поиск через Postgres    |
 | JWT           | `JWT_SECRET`, `JWT_EXPIRES_IN`                                                                                                                                                                                                       | Подпись и срок жизни токенов                        |
 | Email         | `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_SERVICE`                                                                                                                                                                                      | Gmail SMTP: коды подтверждения, рассылка            |
 | URL'ы         | `FRONTEND_URL`, `BACKEND_URL`                                                                                                                                                                                                        | Ссылки в письмах, OAuth-редиректы                   |

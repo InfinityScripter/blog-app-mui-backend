@@ -24,9 +24,11 @@
     "news:offtopic": "node scripts/find-offtopic-news.mjs",
     "posts:covers": "node scripts/backfill-post-covers.mjs",
     "posts:dedup-covers": "node scripts/dedup-stock-covers.mjs",
-    "seed:changelog": "node scripts/seed-changelog.mjs"
+    "seed:changelog": "node scripts/seed-changelog.mjs",
+    "reindex": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/reindex-posts.mts"
   },
   "dependencies": {
+    "@opensearch-project/opensearch": "^3.6.0",
     "bcrypt": "^5.1.1",
     "dotenv": "^16.6.1",
     "formidable": "^3.5.4",

@@ -1,6 +1,7 @@
 /* eslint-disable max-classes-per-file */
 import { dbQuery } from '@/src/lib/db';
 import uuidv4 from '@/src/utils/uuidv4';
+import { indexPost, removePostFromIndex } from '@/src/lib/opensearch';
 
 export interface IReplyComment {
   userAvatar?: string;
@@ -62,6 +63,8 @@ export interface IPost {
 
 type PostFilter = {
   _id?: string;
+  /** Restricts to these ids (search hydration); order is NOT preserved. */
+  ids?: string[];
   publish?: 'draft' | 'published';
   title?: { $options?: string; $regex: string };
   userId?: string;
@@ -142,6 +145,14 @@ function buildWhere(filter: PostFilter) {
   if (filter._id) {
     values.push(filter._id);
     clauses.push(`id = $${values.length}`);
+  }
+
+  if (filter.ids) {
+    const placeholders = filter.ids.map((id) => {
+      values.push(id);
+      return `$${values.length}`;
+    });
+    clauses.push(`id IN (${placeholders.join(', ') || 'NULL'})`);
   }
 
   if (filter.publish) {
@@ -363,6 +374,7 @@ export class Post implements IPost {
 
   static async findByIdAndDelete(id: string) {
     await dbQuery('DELETE FROM posts WHERE id = $1', [id]);
+    await removePostFromIndex(id);
   }
 
   static async findByIdAndUpdate(
@@ -521,6 +533,7 @@ export class Post implements IPost {
     );
 
     Object.assign(this, mapPostRow(result.rows[0]));
+    await indexPost(this);
     return this;
   }
 }

@@ -6,7 +6,7 @@ import { Post } from '@/src/models/Post';
 import { createMocks } from 'node-mocks-http';
 import handler from '@/src/pages/api/post/search';
 import { HTTP_METHOD } from '@/src/constants/http';
-import { SEARCH_RESULTS_LIMIT } from '@/src/services/post';
+import { SEARCH_RESULTS_LIMIT } from '@/src/services/post-search';
 
 const OWNER_ID = '7060694b2c21843bf8307f99';
 

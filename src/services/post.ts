@@ -9,6 +9,7 @@ import { MSG } from '@/src/constants/messages';
 import { paramCase } from '@/src/utils/change-case';
 import { getReadingTime } from '@/src/utils/reading-time';
 import { pickUnusedCover } from '@/src/services/cover-assign';
+import { searchPostIds, SEARCH_RESULTS_LIMIT } from '@/src/services/post-search';
 import {
   needsAssignedCover,
   buildNewPostPayload,
@@ -192,32 +193,45 @@ interface SearchParams {
   userId?: string;
 }
 
-/**
- * Кап поисковой выдачи. Без него пустой query возвращал ВСЕ посты — с ростом
- * корпуса это неограниченный ответ на публичном анонимном эндпоинте.
- */
-export const SEARCH_RESULTS_LIMIT = 50;
+function searchScope({ dashboard, userId }: SearchParams) {
+  return dashboard ? { userId } : { publish: 'published' as const };
+}
 
-/**
- * Searches posts by title (case-insensitive). In dashboard mode results are
- * scoped to the user's own posts (userId required); otherwise only published.
- * Newest first, capped at SEARCH_RESULTS_LIMIT.
- */
-async function searchPosts({ query, dashboard, userId }: SearchParams) {
-  const filter: Record<string, unknown> = {};
-  if (dashboard) {
-    if (!userId) {
-      throw new AppError(HTTP.UNAUTHORIZED, 'Отсутствует токен авторизации');
-    }
-    filter.userId = userId;
-  } else {
-    filter.publish = 'published';
-  }
-  const clean = (query ? `${query}` : '').toLowerCase().trim();
+function searchPostsInPostgres(params: SearchParams) {
+  const filter: Record<string, unknown> = searchScope(params);
+  const clean = (params.query ? `${params.query}` : '').toLowerCase().trim();
   if (clean !== '') {
     filter.title = { $regex: clean, $options: 'i' };
   }
   return Post.find(filter).sort({ createdAt: -1 }).limit(SEARCH_RESULTS_LIMIT).lean();
+}
+
+/**
+ * Searches posts by title and content via OpenSearch (ranked), hydrating the
+ * ranked ids from Postgres. Falls back to the Postgres title LIKE search when
+ * OpenSearch is unset or unreachable. In dashboard mode results are scoped to
+ * the user's own posts (userId required); otherwise only published.
+ * Capped at SEARCH_RESULTS_LIMIT.
+ */
+async function searchPosts(params: SearchParams) {
+  if (params.dashboard && !params.userId) {
+    throw new AppError(HTTP.UNAUTHORIZED, 'Отсутствует токен авторизации');
+  }
+  let ids: string[] | null = null;
+  try {
+    ids = await searchPostIds(params);
+  } catch (error) {
+    console.warn('[post-search] OpenSearch failed, falling back to Postgres', String(error));
+  }
+  if (ids === null) {
+    return searchPostsInPostgres(params);
+  }
+  if (process.env.NODE_ENV !== 'production') {
+    console.info(`[post-search] engine=opensearch hits=${ids.length}`);
+  }
+  const rows = await Post.find({ ids, ...searchScope(params) }).lean();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return ids.flatMap((id) => byId.get(id) ?? []);
 }
 
 /** Sets publish status ('draft' | 'published') on a post the user owns. */
