@@ -5,7 +5,12 @@ import { z } from 'zod';
 // flip an unrelated flag like pdCollection (and vice versa).
 
 export const autoPublishToggleSchema = z.object({
-  key: z.enum(['autoPublishReleases', 'autoPublishNews', 'autoPublishTimeline']),
+  key: z.enum([
+    'autoPublishReleases',
+    'autoPublishNews',
+    'autoPublishTimeline',
+    'autoPublishChannels',
+  ]),
   enabled: z.boolean(),
 });
 

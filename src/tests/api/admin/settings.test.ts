@@ -184,6 +184,20 @@ describe('admin + public settings routes', () => {
       await autoPublishHandler(req, res);
       expect(res._getStatusCode()).toBe(403);
     });
+
+    it('toggles autoPublishChannels (the news bot channel retellings)', async () => {
+      const { req, res } = createMocks({
+        method: HTTP_METHOD.POST,
+        headers: { authorization: await adminAuth() },
+        body: { key: 'autoPublishChannels', enabled: true },
+      });
+      await autoPublishHandler(req, res);
+      await settle();
+
+      expect(res._getStatusCode()).toBe(200);
+      settingsService.__resetCacheForTests();
+      expect(await settingsService.getFlag('autoPublishChannels')).toBe(true);
+    });
   });
 
   describe('GET /api/settings/public', () => {

@@ -14,7 +14,8 @@ export type FlagKey =
   | 'dogsBooking'
   | 'autoPublishReleases'
   | 'autoPublishNews'
-  | 'autoPublishTimeline';
+  | 'autoPublishTimeline'
+  | 'autoPublishChannels';
 
 // Seed value used the first time a flag is read and no row exists yet. Sourced
 // from the build-time env flag so an existing deploy keeps its current behaviour
@@ -25,6 +26,7 @@ const FLAG_DEFAULTS: Record<FlagKey, boolean> = {
   autoPublishReleases: FEATURES.autoPublishReleases,
   autoPublishNews: FEATURES.autoPublishNews,
   autoPublishTimeline: FEATURES.autoPublishTimeline,
+  autoPublishChannels: FEATURES.autoPublishChannels,
 };
 
 const ALL_FLAG_KEYS = Object.keys(FLAG_DEFAULTS) as FlagKey[];

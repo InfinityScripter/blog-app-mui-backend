@@ -60,6 +60,7 @@ describe('settingsService', () => {
     await settingsService.setFlag('autoPublishReleases', true);
     await settingsService.setFlag('autoPublishNews', false);
     await settingsService.setFlag('autoPublishTimeline', true);
+    await settingsService.setFlag('autoPublishChannels', true);
     const flags = await settingsService.getFlags();
     expect(flags).toEqual({
       pdCollection: false,
@@ -67,6 +68,7 @@ describe('settingsService', () => {
       autoPublishReleases: true,
       autoPublishNews: false,
       autoPublishTimeline: true,
+      autoPublishChannels: true,
     });
   });
 
