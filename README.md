@@ -262,6 +262,8 @@ npm test -- --testPathPattern=<имя-файла>   # один файл
 
 Нужен `.env.test` (в репозитории): `JWT_SECRET=test_secret_key`, `NODE_ENV=test`.
 
+Перед «готово» — одна команда, те же проверки, что в `pr-checks.yml` (prettier, lint, tsc, jest, без build): `yarn run check` или `npm run check`. Именно `run`: голый `yarn check` в Yarn 1 — встроенная проверка lockfile, а не этот скрипт.
+
 Прочие проверки: `npm run ts` (tsc), `npm run lint` / `lint:fix`, `npm run build`.
 
 ## Деплой

@@ -18,6 +18,7 @@
     "ts": "tsc --noEmit --incremental",
     "ts:watch": "yarn ts --watch",
     "test": "jest",
+    "check": "yarn fm:check && yarn lint && tsc --noEmit && jest --ci",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "relevance:summary": "node scripts/relevance-shadow-summary.mjs",
