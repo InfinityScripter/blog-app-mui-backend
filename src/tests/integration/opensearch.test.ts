@@ -38,18 +38,18 @@ describeLive(
     it('finds a published post by a stemmed word from its HTML body', async () => {
       const marker = `os${Date.now()}`;
       await createPost({
-        title: `${marker} про железо`,
+        title: 'Про железо',
         content: `<p>Обзор <b>квантовых компьютеров</b> ${marker}</p>`,
         publish: 'published',
       });
       await createPost({
-        title: `${marker} черновик`,
+        title: 'Черновик',
         content: `компьютер ${marker}`,
         publish: 'draft',
       });
 
-      const results = await postService.searchPosts({ query: `компьютер ${marker}` });
-      expect(results.map((p) => p.title)).toEqual([`${marker} про железо`]);
+      const results = await postService.searchPosts({ query: 'компьютер' });
+      expect(results.map((p) => p.title)).toEqual(['Про железо']);
 
       const own = await postService.searchPosts({
         query: marker,
@@ -57,6 +57,17 @@ describeLive(
         userId: 'os-owner',
       });
       expect(own.map((p) => p.publish).sort()).toEqual(['draft', 'published']);
+    });
+
+    it('finds English word forms and ranks a title match above a body match', async () => {
+      const title = await createPost({ title: 'Running', content: '', publish: 'published' });
+      const body = await createPost({
+        title: 'Exercise',
+        content: '<p>Running</p>',
+        publish: 'published',
+      });
+      const results = await postService.searchPosts({ query: 'run' });
+      expect(results.map((post) => post.id)).toEqual([title.id, body.id]);
     });
 
     it('strips HTML before indexing', () => {

@@ -42,7 +42,7 @@ let client: Client | undefined;
 export function getSearchClient(): Client | null {
   const node = process.env.OPENSEARCH_URL;
   if (!node) return null;
-  client ??= new Client({ node });
+  client ??= new Client({ node, requestTimeout: 2000, maxRetries: 0 });
   return client;
 }
 
@@ -79,9 +79,9 @@ export function toPostDocument(post: IndexablePost) {
 
 /** Best-effort: the Postgres write is the source of truth, so failures are logged, not thrown. */
 export async function indexPost(post: IndexablePost) {
-  const search = getSearchClient();
-  if (!search) return;
   try {
+    const search = getSearchClient();
+    if (!search) return;
     await ensurePostsIndex(search);
     await search.index({
       index: POSTS_INDEX,
@@ -95,9 +95,9 @@ export async function indexPost(post: IndexablePost) {
 }
 
 export async function removePostFromIndex(id: string) {
-  const search = getSearchClient();
-  if (!search) return;
   try {
+    const search = getSearchClient();
+    if (!search) return;
     await search.delete({ index: POSTS_INDEX, id, refresh: 'wait_for' });
   } catch (error) {
     if ((error as { statusCode?: number }).statusCode === 404) return;

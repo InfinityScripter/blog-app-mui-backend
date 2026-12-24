@@ -2,6 +2,7 @@
 // Full reindex of the `posts` table into the OpenSearch `posts` index. Needs
 // DATABASE_URL and OPENSEARCH_URL. Drops and recreates the index so a mapping
 // change takes effect: node scripts/reindex-posts.mts
+import 'dotenv/config';
 import pg from 'pg';
 
 import {
@@ -14,6 +15,11 @@ import {
 const search = getSearchClient();
 if (!search) {
   console.error('OPENSEARCH_URL is not set');
+  process.exit(1);
+}
+
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not set');
   process.exit(1);
 }
 
@@ -39,7 +45,7 @@ const body = rows.flatMap((row) => [
   }),
 ]);
 if (body.length > 0) {
-  const result = await search.bulk({ body, refresh: true });
+  const result = await search.bulk({ body, refresh: true }, { requestTimeout: 30000 });
   if (result.body.errors) {
     console.error(JSON.stringify(result.body.items.filter((item) => item.index?.error)));
     process.exit(1);
