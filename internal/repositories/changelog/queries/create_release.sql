@@ -1,0 +1,46 @@
+INSERT INTO model_releases (
+  id,
+  slug,
+  vendor,
+  model,
+  version,
+  released_at,
+  context_tokens,
+  price_in,
+  price_out,
+  changes,
+  verdict,
+  source_url,
+  source_name
+)
+VALUES (
+  @id,
+  @slug,
+  @vendor,
+  @model,
+  @version,
+  @released_at,
+  @context_tokens,
+  @price_in,
+  @price_out,
+  @changes,
+  @verdict,
+  @source_url,
+  @source_name
+)
+RETURNING
+  id,
+  slug,
+  vendor,
+  model,
+  version,
+  released_at,
+  context_tokens,
+  price_in,
+  price_out,
+  changes,
+  verdict,
+  source_url,
+  source_name,
+  created_at,
+  updated_at

@@ -1,0 +1,832 @@
+openapi: 3.0.3
+info:
+  title: Posts
+  description: Articles and news of the blog with their comments.
+  version: 1.0.0
+paths:
+  /api/post/list:
+    get:
+      operationId: PostListGet
+      summary: Posts that the visitor may see. An admin gets all of them, a user gets only their own, others get published ones.
+      tags: [posts]
+      x-middlewares:
+        auth: optional
+        # The server of the site reads this for all visitors and robots from one address.
+        rate-limit: {name: post.list, requests: 600, window: 1m}
+      parameters:
+        - name: page
+          in: query
+          description: With page or limit the answer is one page, the newest posts first. Without them it is the whole list, the oldest first.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: string
+        - name: tag
+          in: query
+          schema:
+            type: string
+        - name: excludeTag
+          in: query
+          schema:
+            type: string
+        - name: lang
+          in: query
+          description: A language that the site does not have means the original text.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Posts without the content.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostListResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/details:
+    get:
+      operationId: PostDetailsGet
+      summary: One post with its comments. Reading does not count as a view.
+      tags: [posts]
+      x-middlewares:
+        auth: none
+        # The server of the site reads this for all visitors and robots from one address.
+        rate-limit: {name: post.details, requests: 600, window: 1m}
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: lang
+          in: query
+          description: A language that the site does not have means the original text.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/latest:
+    get:
+      operationId: PostLatestGet
+      summary: The newest published posts except the one that is open.
+      tags: [posts]
+      x-middlewares:
+        auth: none
+      parameters:
+        - name: title
+          in: query
+          description: The title of the open post as a slug.
+          required: true
+          schema:
+            type: string
+        - name: lang
+          in: query
+          description: A language that the site does not have means the original text.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Up to four posts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LatestPostsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/search:
+    get:
+      operationId: PostSearchGet
+      summary: Posts that match the text, the best first.
+      tags: [posts]
+      x-middlewares:
+        auth: optional
+        rate-limit: {name: post.search, requests: 30, window: 1m}
+      parameters:
+        - name: query
+          in: query
+          schema:
+            type: string
+        - name: dashboard
+          in: query
+          description: '"true" searches the posts of the signed-in user, drafts too. Any other search sees only published posts.'
+          schema:
+            type: string
+        - name: lang
+          in: query
+          description: A language that the site does not have means the original text.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Posts without the content.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostSearchResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/new:
+    post:
+      operationId: PostNewPost
+      summary: Write a post. Without a picture the post gets one that no other post has.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewPostRequest'
+      responses:
+        '201':
+          description: The new post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedPostResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/{id}/edit:
+    patch:
+      operationId: PostIdEditPatch
+      summary: Change the given fields of an own post.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPostRequest'
+      responses:
+        '200':
+          description: The changed post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedPostResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    put:
+      operationId: PostIdEditPut
+      summary: Change the given fields of an own post.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPostRequest'
+      responses:
+        '200':
+          description: The changed post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedPostResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/{id}/publish:
+    post:
+      operationId: PostIdPublishPost
+      summary: Publish an own post or turn it into a draft.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishPostRequest'
+      responses:
+        '200':
+          description: The changed post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostWithMessageResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    patch:
+      operationId: PostIdPublishPatch
+      summary: Publish an own post or turn it into a draft.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishPostRequest'
+      responses:
+        '200':
+          description: The changed post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostWithMessageResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    put:
+      operationId: PostIdPublishPut
+      summary: Publish an own post or turn it into a draft.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PublishPostRequest'
+      responses:
+        '200':
+          description: The changed post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostWithMessageResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/{id}/delete:
+    delete:
+      operationId: PostIdDeleteDelete
+      summary: Delete an own post.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The post is deleted.
+          content:
+            application/json:
+              schema:
+                $ref: './definitions.yaml#/components/schemas/Message'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/{id}/view:
+    post:
+      operationId: PostIdViewPost
+      summary: Count a reader of the post.
+      tags: [posts]
+      x-middlewares:
+        auth: none
+        rate-limit: {name: post.view, requests: 30, window: 1m}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The new number of views.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostViewResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/post/{id}/comments:
+    post:
+      operationId: PostIdCommentsPost
+      summary: Add a comment or an answer to a comment.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddCommentRequest'
+      responses:
+        '200':
+          description: The post with all comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostWithMessageResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    put:
+      operationId: PostIdCommentsPut
+      summary: Change the text of an own comment or answer.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditCommentRequest'
+      responses:
+        '200':
+          description: The post with all comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostWithMessageResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    delete:
+      operationId: PostIdCommentsDelete
+      summary: Delete an own comment together with its answers, or an own answer.
+      tags: [posts]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteCommentRequest'
+      responses:
+        '200':
+          description: The post with all comments.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostWithMessageResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/posts/{id}:
+    put:
+      operationId: AdminPostsIdPut
+      summary: Change any post. The author stays the same.
+      tags: [posts]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditPostRequest'
+      responses:
+        '200':
+          description: The changed post.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    delete:
+      operationId: AdminPostsIdDelete
+      summary: Delete any post. A missing post is not an error.
+      tags: [posts]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The post is deleted.
+          content:
+            application/json:
+              schema:
+                $ref: './definitions.yaml#/components/schemas/Message'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    PublishStatus:
+      type: string
+      enum: [draft, published]
+    FavoritePerson:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+    PostAuthor:
+      description: The name and the picture at the moment of writing.
+      type: object
+      required: [name, avatarUrl]
+      properties:
+        name:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+    Reply:
+      type: object
+      required: [id, userId, name, avatarUrl, message, postedAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        name:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        message:
+          type: string
+        tagUser:
+          type: string
+        postedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        userName:
+          description: The current name of the writer. Only in the details of a post.
+          type: string
+        userAvatar:
+          description: The current picture of the writer. Only in the details of a post.
+          type: string
+    Comment:
+      type: object
+      required: [id, userId, name, avatarUrl, message, postedAt, replyComment]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        name:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        message:
+          type: string
+        postedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        replyComment:
+          type: array
+          items:
+            $ref: '#/components/schemas/Reply'
+    Post:
+      type: object
+      required:
+        - _id
+        - id
+        - publish
+        - title
+        - description
+        - coverUrl
+        - coverCreditName
+        - coverCreditUrl
+        - tags
+        - metaTitle
+        - metaDescription
+        - metaKeywords
+        - totalViews
+        - totalShares
+        - totalComments
+        - totalFavorites
+        - favoritePerson
+        - comments
+        - userId
+        - author
+        - createdAt
+        - updatedAt
+      properties:
+        _id:
+          description: The same as id. The site reads both.
+          type: string
+          x-go-name: LegacyId
+        id:
+          type: string
+        publish:
+          $ref: '#/components/schemas/PublishStatus'
+        title:
+          type: string
+        description:
+          type: string
+        content:
+          description: HTML of the post. The list and the search do not send it.
+          type: string
+        readingTime:
+          description: Minutes to read the content. Only in the list.
+          type: integer
+        coverUrl:
+          type: string
+        coverCreditName:
+          description: The photographer of a picture from Unsplash. Their terms require to show the name and the link.
+          type: string
+          nullable: true
+        coverCreditUrl:
+          type: string
+          nullable: true
+        tags:
+          type: array
+          items:
+            type: string
+        metaTitle:
+          type: string
+        metaDescription:
+          type: string
+        metaKeywords:
+          type: array
+          items:
+            type: string
+        totalViews:
+          type: integer
+        totalShares:
+          type: integer
+        totalComments:
+          description: The list and the details count comments without answers. Other operations count both.
+          type: integer
+        totalFavorites:
+          type: integer
+        favoritePerson:
+          type: array
+          items:
+            $ref: '#/components/schemas/FavoritePerson'
+        comments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Comment'
+        userId:
+          type: string
+        author:
+          $ref: '#/components/schemas/PostAuthor'
+        createdAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    PostListResponse:
+      type: object
+      required: [posts]
+      properties:
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Post'
+        total:
+          description: The number of posts on all pages. Only in a page.
+          type: integer
+        hasMore:
+          description: There is a next page. Only in a page.
+          type: boolean
+    PostResponse:
+      type: object
+      required: [post]
+      properties:
+        post:
+          $ref: '#/components/schemas/Post'
+    LatestPostsResponse:
+      type: object
+      required: [latestPosts]
+      properties:
+        latestPosts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Post'
+    PostSearchResponse:
+      type: object
+      required: [results]
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Post'
+    ChangedPostResponse:
+      type: object
+      required: [success, message, post]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        post:
+          $ref: '#/components/schemas/Post'
+    PostWithMessageResponse:
+      type: object
+      required: [message, post]
+      properties:
+        message:
+          type: string
+        post:
+          $ref: '#/components/schemas/Post'
+    PostViewResponse:
+      type: object
+      required: [message, totalViews]
+      properties:
+        message:
+          type: string
+        totalViews:
+          type: integer
+    PostTitle:
+      type: string
+      pattern: '[^\p{Z}\p{C}]'
+      x-go-type-skip-optional-pointer: true
+      x-error-message: must not be empty
+    StringList:
+      description: A list, or one text with commas. An explicit null clears the list.
+      nullable: true
+      oneOf:
+        - type: array
+          items:
+            type: string
+        - type: string
+      x-go-type: json.RawMessage
+      x-go-type-skip-optional-pointer: true
+    CoverLocation:
+      description: The site puts this value into the address of a picture, so a script or inline data is refused.
+      type: string
+      pattern: '^[\s\v\p{Z}\x{FEFF}]*$|^[hH][tT][tT][pP][sS]?://|^/'
+    UploadedCover:
+      type: object
+      properties:
+        path:
+          $ref: '#/components/schemas/CoverLocation'
+    CoverInput:
+      description: An address, or the object of the upload form. A blank value and null mean "no picture of my own".
+      nullable: true
+      oneOf:
+        - $ref: '#/components/schemas/CoverLocation'
+        - $ref: '#/components/schemas/UploadedCover'
+      x-go-type: json.RawMessage
+      x-go-type-skip-optional-pointer: true
+      x-error-message: must be an http(s) URL or a site-relative path
+    EditPostRequest:
+      description: Absent fields stay as they are.
+      type: object
+      properties:
+        title:
+          $ref: '#/components/schemas/PostTitle'
+        publish:
+          $ref: '#/components/schemas/PublishStatus'
+        metaKeywords:
+          $ref: '#/components/schemas/StringList'
+        content:
+          type: string
+        tags:
+          $ref: '#/components/schemas/StringList'
+        metaTitle:
+          type: string
+        coverUrl:
+          $ref: '#/components/schemas/CoverInput'
+        metaDescription:
+          type: string
+        description:
+          type: string
+        favoritePerson:
+          type: array
+          items:
+            $ref: '#/components/schemas/FavoritePerson'
+    NewPostRequest:
+      description: The same fields as in EditPostRequest. They are not joined with allOf, because its failure does not name the field.
+      type: object
+      required: [title]
+      properties:
+        title:
+          $ref: '#/components/schemas/PostTitle'
+        publish:
+          $ref: '#/components/schemas/PublishStatus'
+        metaKeywords:
+          $ref: '#/components/schemas/StringList'
+        content:
+          type: string
+        tags:
+          $ref: '#/components/schemas/StringList'
+        metaTitle:
+          type: string
+        coverUrl:
+          $ref: '#/components/schemas/CoverInput'
+        metaDescription:
+          type: string
+        description:
+          type: string
+        favoritePerson:
+          type: array
+          items:
+            $ref: '#/components/schemas/FavoritePerson'
+    PublishPostRequest:
+      type: object
+      required: [publish]
+      properties:
+        publish:
+          $ref: '#/components/schemas/PublishStatus'
+    CommentMessage:
+      type: string
+      pattern: '[^\p{Z}\p{C}]'
+      x-error-message: must not be empty
+    AddCommentRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          $ref: '#/components/schemas/CommentMessage'
+        parentCommentId:
+          description: The comment to answer. Without it the comment is a new one.
+          type: string
+          nullable: true
+        tagUser:
+          type: string
+          nullable: true
+    EditCommentRequest:
+      type: object
+      required: [commentId, message]
+      properties:
+        commentId:
+          type: string
+          minLength: 1
+        message:
+          $ref: '#/components/schemas/CommentMessage'
+        isReply:
+          description: With parentCommentId it means that commentId is an answer.
+          type: boolean
+          nullable: true
+        parentCommentId:
+          type: string
+          nullable: true
+    DeleteCommentRequest:
+      type: object
+      required: [commentId]
+      properties:
+        commentId:
+          type: string
+          minLength: 1
+        isReply:
+          description: With parentCommentId it means that commentId is an answer.
+          type: boolean
+          nullable: true
+        parentCommentId:
+          type: string
+          nullable: true

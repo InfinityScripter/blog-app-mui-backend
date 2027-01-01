@@ -1,0 +1,76 @@
+openapi: 3.0.3
+info:
+  title: Users
+  description: Accounts for the admin page.
+  version: 1.0.0
+paths:
+  /api/admin/users:
+    get:
+      operationId: AdminUsersGet
+      summary: All accounts, the newest first.
+      tags: [users]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: All accounts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsersResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/users/{id}:
+    delete:
+      operationId: AdminUsersIdDelete
+      summary: Delete an account with its posts and sessions. An admin cannot delete the own account.
+      tags: [users]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The account does not exist any more.
+          content:
+            application/json:
+              schema:
+                $ref: './definitions.yaml#/components/schemas/Message'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    AdminUser:
+      type: object
+      required: [id, name, email, avatarURL, role, isEmailVerified, isLocked, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        avatarURL:
+          type: string
+          nullable: true
+        role:
+          type: string
+        isEmailVerified:
+          type: boolean
+        isLocked:
+          description: True after too many wrong passwords.
+          type: boolean
+        createdAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    UsersResponse:
+      type: object
+      required: [users]
+      properties:
+        users:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminUser'

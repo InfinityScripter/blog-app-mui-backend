@@ -1,0 +1,1 @@
+ALTER TABLE dogs_booking_requests ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMPTZ

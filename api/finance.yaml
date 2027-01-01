@@ -1,0 +1,422 @@
+openapi: 3.0.3
+info:
+  title: Finance
+  description: |
+    The ledger of the owner: import of bank statements, a summary and an export.
+    The news bot acts as the owner, so every operation here rejects its token.
+  version: 1.0.0
+paths:
+  /api/finance/import:
+    post:
+      operationId: FinanceImportPost
+      summary: Add a CSV statement of T-Bank to the ledger. Operations that are already there are skipped.
+      tags: [finance]
+      x-middlewares:
+        auth: admin
+        reject-service-token: true
+        # A statement has up to 2 million characters, and a Cyrillic letter takes two bytes.
+        max-body-bytes: 4194304
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FinanceImportRequest'
+      responses:
+        '200':
+          description: How many rows of the statement were used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceImportResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/finance/summary:
+    get:
+      operationId: FinanceSummaryGet
+      summary: Income and expenses of a period. Months and coverage always describe the whole ledger.
+      tags: [finance]
+      x-middlewares:
+        auth: admin
+        reject-service-token: true
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: The summary. Without a period it covers the last twelve months that have operations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceSummaryResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/finance/operations:
+    get:
+      operationId: FinanceOperationsGet
+      summary: Operations behind one expense bucket or one income source, the newest first.
+      tags: [finance]
+      x-middlewares:
+        auth: admin
+        reject-service-token: true
+      parameters:
+        - name: bucket
+          in: query
+          description: An expense bucket. Exactly one of bucket and source is needed.
+          schema:
+            type: string
+        - name: source
+          in: query
+          description: An income source.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+      responses:
+        '200':
+          description: The operations. Their sum is the total of the bucket or of the source in the summary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceTargetOperationsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/finance/export:
+    get:
+      operationId: FinanceExportGet
+      summary: All operations of a period as a file, the oldest first.
+      tags: [finance]
+      x-middlewares:
+        auth: admin
+        reject-service-token: true
+      parameters:
+        - $ref: '#/components/parameters/From'
+        - $ref: '#/components/parameters/To'
+        - name: format
+          in: query
+          description: csv (the default) or json.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The columns of a bank statement and three columns with the classification.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FinanceOperationsResponse'
+            text/csv; charset=utf-8:
+              schema:
+                type: string
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  parameters:
+    From:
+      name: from
+      in: query
+      description: The first month, YYYY-MM.
+      schema:
+        type: string
+    To:
+      name: to
+      in: query
+      description: The last month, YYYY-MM.
+      schema:
+        type: string
+  schemas:
+    FinanceImportRequest:
+      type: object
+      required: [csv]
+      properties:
+        csv:
+          description: Text of the statement.
+          type: string
+          maxLength: 2000000
+          x-error-message: Файл больше 2 МБ — выгрузи период покороче
+        filename:
+          description: Name of the file for the audit trail.
+          type: string
+          maxLength: 200
+    FinanceImportResult:
+      type: object
+      required: [inserted, duplicates, skippedFailed, badRows]
+      properties:
+        inserted:
+          type: integer
+        duplicates:
+          description: Operations that the ledger already had.
+          type: integer
+        skippedFailed:
+          description: Payments that did not go through.
+          type: integer
+        badRows:
+          description: Rows without a readable date or amount.
+          type: integer
+    FinanceImportResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/FinanceImportResult'
+    FinanceRange:
+      description: The months that the summary covers. null means that the ledger is empty.
+      type: object
+      required: [from, to]
+      properties:
+        from:
+          type: string
+          nullable: true
+        to:
+          type: string
+          nullable: true
+    FinanceMonth:
+      type: object
+      required: [ym, income, expense]
+      properties:
+        ym:
+          type: string
+        income:
+          type: number
+          format: double
+        expense:
+          type: number
+          format: double
+    FinanceCoverage:
+      type: object
+      required: [ym, count]
+      properties:
+        ym:
+          type: string
+        count:
+          type: integer
+    FinanceTotals:
+      type: object
+      required: [income, expense, saved]
+      properties:
+        income:
+          type: number
+          format: double
+        expense:
+          type: number
+          format: double
+        saved:
+          type: number
+          format: double
+    FinanceMerchant:
+      description: Who got the money or who sent it.
+      type: object
+      required: [name, total, count]
+      properties:
+        name:
+          type: string
+        total:
+          type: number
+          format: double
+        count:
+          description: Number of payments. Refunds change the total but not the number.
+          type: integer
+    FinanceIncomeSource:
+      type: object
+      required: [source, total, payers]
+      properties:
+        source:
+          type: string
+        total:
+          type: number
+          format: double
+        payers:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceMerchant'
+    FinanceBucket:
+      type: object
+      required: [bucket, total, merchants]
+      properties:
+        bucket:
+          type: string
+        total:
+          type: number
+          format: double
+        merchants:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceMerchant'
+    FinanceSubscription:
+      description: A merchant with almost equal payments in at least six months.
+      type: object
+      required: [name, average, monthsCount, total]
+      properties:
+        name:
+          type: string
+        average:
+          type: integer
+        monthsCount:
+          type: integer
+        total:
+          type: number
+          format: double
+    FinanceSummary:
+      type: object
+      required:
+        - range
+        - months
+        - coverage
+        - totals
+        - incomeBySource
+        - buckets
+        - subscriptions
+        - internalVolume
+        - washVolume
+      properties:
+        range:
+          $ref: '#/components/schemas/FinanceRange'
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceMonth'
+        coverage:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceCoverage'
+        totals:
+          $ref: '#/components/schemas/FinanceTotals'
+        incomeBySource:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceIncomeSource'
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceBucket'
+        subscriptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceSubscription'
+        internalVolume:
+          description: Money that moved between own accounts.
+          type: number
+          format: double
+        washVolume:
+          description: Transfers that came back within minutes.
+          type: number
+          format: double
+    FinanceSummaryResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/FinanceSummary'
+    FinanceTargetOperation:
+      type: object
+      required: [id, opAt, merchant, description, amount, card, mcc, bankCategory, cashback]
+      properties:
+        id:
+          type: string
+        opAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        merchant:
+          description: The name that groups operations in the summary.
+          type: string
+        description:
+          type: string
+        amount:
+          type: number
+          format: double
+        card:
+          type: string
+        mcc:
+          type: string
+        bankCategory:
+          type: string
+        cashback:
+          type: number
+          format: double
+    FinanceTargetOperations:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceTargetOperation'
+    FinanceTargetOperationsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/FinanceTargetOperations'
+    FinanceFlow:
+      type: string
+      enum: [income, expense, internal, wash]
+    FinanceOperation:
+      type: object
+      required:
+        - id
+        - opAt
+        - ym
+        - payDate
+        - card
+        - amount
+        - currency
+        - bankCategory
+        - mcc
+        - description
+        - cashback
+        - flow
+        - bucket
+        - incomeSource
+      properties:
+        id:
+          type: string
+        opAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        ym:
+          type: string
+        payDate:
+          type: string
+        card:
+          type: string
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        bankCategory:
+          type: string
+        mcc:
+          type: string
+        description:
+          type: string
+        cashback:
+          type: number
+          format: double
+        flow:
+          $ref: '#/components/schemas/FinanceFlow'
+        bucket:
+          description: The expense category, empty for other flows.
+          type: string
+        incomeSource:
+          description: Where the income came from, empty for other flows.
+          type: string
+    FinanceOperations:
+      type: object
+      required: [operations]
+      properties:
+        operations:
+          type: array
+          items:
+            $ref: '#/components/schemas/FinanceOperation'
+    FinanceOperationsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/FinanceOperations'

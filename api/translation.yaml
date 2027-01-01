@@ -1,0 +1,65 @@
+openapi: 3.0.3
+info:
+  title: Translation
+  description: Translations of posts that readers get from the database.
+  version: 1.0.0
+paths:
+  /api/admin/translate/warm:
+    post:
+      operationId: AdminTranslateWarmPost
+      summary: Translate all published posts in the background, so that readers do not wait.
+      tags: [translation]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - name: lang
+          in: query
+          description: One language, for example en. Without it the service translates to all languages.
+          schema:
+            type: string
+        - name: mode
+          in: query
+          description: full translates the content too. Any other value means summary, the title and the description.
+          schema:
+            type: string
+      responses:
+        '202':
+          description: The translation has started. The log of the service has the result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarmResponse'
+        '200':
+          description: The previous translation is not over, nothing has started.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WarmResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    WarmMode:
+      type: string
+      enum: [summary, full]
+    WarmState:
+      type: object
+      required: [started, running, mode]
+      properties:
+        started:
+          description: Whether this request has started the work.
+          type: boolean
+        running:
+          type: boolean
+        mode:
+          $ref: '#/components/schemas/WarmMode'
+    WarmResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/WarmState'

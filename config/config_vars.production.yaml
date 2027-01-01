@@ -1,0 +1,5 @@
+environment: production
+http_server:
+  secure_cookies: true
+benchmarks:
+  refresh_enabled: true

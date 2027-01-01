@@ -1,0 +1,138 @@
+openapi: 3.0.3
+info:
+  title: Audit
+  description: The trail of business actions for admins. The news bot adds its own events.
+  version: 1.0.0
+paths:
+  /api/admin/audit-logs:
+    get:
+      operationId: AdminAuditLogsGet
+      summary: One page of events, the newest first.
+      tags: [audit]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: actorId
+          in: query
+          schema:
+            type: string
+        - name: targetType
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+        - name: offset
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: A page of events.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/audit/ingest:
+    post:
+      operationId: AdminAuditIngestPost
+      summary: Save an event of the news bot. Only names from the allow-list are accepted.
+      tags: [audit]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuditIngestRequest'
+      responses:
+        '200':
+          description: The event is accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditIngestResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    AuditLog:
+      type: object
+      required: [id, action, actorId, actorRole, targetType, targetId, metadata, ip, requestId, createdAt]
+      properties:
+        id:
+          type: string
+        action:
+          type: string
+        actorId:
+          type: string
+          nullable: true
+        actorRole:
+          type: string
+          nullable: true
+        targetType:
+          type: string
+          nullable: true
+        targetId:
+          type: string
+          nullable: true
+        metadata:
+          type: object
+          additionalProperties: true
+        ip:
+          type: string
+          nullable: true
+        requestId:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    AuditLogsResponse:
+      type: object
+      required: [logs, total, limit, offset]
+      properties:
+        logs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLog'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+    AuditIngestRequest:
+      type: object
+      properties:
+        action:
+          type: string
+        targetType:
+          type: string
+        targetId:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    AuditIngestResult:
+      type: object
+      required: [recorded]
+      properties:
+        recorded:
+          type: boolean
+    AuditIngestResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/AuditIngestResult'

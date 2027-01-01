@@ -1,0 +1,79 @@
+openapi: 3.0.3
+info:
+  title: Shared definitions
+  description: Schemas and responses that several specs use. This file has no paths.
+  version: 1.0.0
+paths: {}
+components:
+  schemas:
+    Timestamp:
+      description: UTC time with milliseconds, for example 2026-12-22T10:00:00.000Z.
+      type: string
+      format: date-time
+      x-go-type: timestamp.Timestamp
+      x-go-type-import:
+        path: github.com/InfinityScripter/blog-app-mui-backend/internal/timestamp
+    Error:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          description: Text that the client may show to a person.
+          type: string
+      additionalProperties: true
+    Message:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+    PublicUser:
+      description: An account without secrets.
+      type: object
+      required: [_id, id, name, email, googleId, yandexId, avatarURL, isEmailVerified, role, createdAt, updatedAt]
+      properties:
+        _id:
+          description: The same as id. The site reads both.
+          type: string
+          x-go-name: LegacyID
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+        googleId:
+          type: string
+          nullable: true
+        yandexId:
+          type: string
+          nullable: true
+        avatarURL:
+          type: string
+          nullable: true
+        isEmailVerified:
+          type: boolean
+        role:
+          type: string
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+  responses:
+    Error:
+      description: The request failed. The status and the message explain why.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Message:
+      description: The operation succeeded, there is nothing to return except a text.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Message'

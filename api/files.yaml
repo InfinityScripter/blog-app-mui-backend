@@ -1,0 +1,135 @@
+openapi: 3.0.3
+info:
+  title: Files
+  description: Pictures that users upload. They live in the database.
+  version: 1.0.0
+paths:
+  /api/upload:
+    post:
+      operationId: UploadPost
+      summary: Save a picture and get its address.
+      tags: [files]
+      x-middlewares:
+        auth: user
+        # A picture of 5 MB and the multipart headers around it.
+        max-body-bytes: 6291456
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: The picture is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/file/{id}:
+    get:
+      operationId: FileIdGet
+      summary: The content of a file.
+      tags: [files]
+      x-middlewares:
+        auth: none
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: If-None-Match
+          description: The ETag of the copy that the client already has.
+          in: header
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A picture to show on a page. Any other stored type comes as a download.
+          headers:
+            X-Content-Type-Options:
+              description: The browser must not guess another type.
+              required: true
+              schema:
+                type: string
+            Content-Disposition:
+              required: true
+              schema:
+                type: string
+            ETag:
+              required: true
+              schema:
+                type: string
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '304':
+          description: The client has this file already.
+          headers:
+            ETag:
+              required: true
+              schema:
+                type: string
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/file/delete:
+    delete:
+      operationId: FileDeleteDelete
+      summary: Remove a file. Only its owner may do it.
+      tags: [files]
+      x-middlewares:
+        auth: user
+      parameters:
+        - name: id
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The file is removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedFileResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    UploadRequest:
+      type: object
+      required: [file]
+      properties:
+        file:
+          description: JPEG, PNG, WebP, GIF or AVIF, 5 MB at most.
+          type: string
+          format: binary
+    UploadedFile:
+      type: object
+      required: [name, path, id]
+      properties:
+        name:
+          type: string
+        path:
+          description: The address of the picture, for example /api/file/0b0c9f4e.
+          type: string
+        id:
+          type: string
+    UploadResponse:
+      type: object
+      required: [message, file]
+      properties:
+        message:
+          type: string
+        file:
+          $ref: '#/components/schemas/UploadedFile'
+    DeletedFileResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string

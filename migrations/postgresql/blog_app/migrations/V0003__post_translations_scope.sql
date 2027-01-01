@@ -1,0 +1,1 @@
+ALTER TABLE post_translations ADD COLUMN IF NOT EXISTS scope TEXT NOT NULL DEFAULT 'full'

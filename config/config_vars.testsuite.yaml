@@ -1,0 +1,8 @@
+environment: testsuite
+http_server:
+  # Tests that need the limiter send the header X-Test-Rate-Limit.
+  rate_limits_enabled: false
+  # Short, so that a test can be slower than the limit, but longer than a list waits for translations.
+  write_timeout: 4s
+# Tests clear the tables behind the back of the service.
+flags_cache_ttl: 0s

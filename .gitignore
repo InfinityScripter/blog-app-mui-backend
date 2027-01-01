@@ -1,54 +1,18 @@
-# Logs
-logs
+# Build output
+/bin/
+/.venv/
+__pycache__/
+.pytest_cache/
 *.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-# dependencies
-node_modules
-.pnp
-.pnp.js
-# yarn.lock is the single source of truth (the VDS deploy runs
-# `yarn install --frozen-lockfile`). A package-lock.json created by a stray local
-# `npm install` must never be committed: it drifts from yarn.lock silently, and on
-# a machine behind the corporate npm mirror its `resolved` URLs point at a host
-# the VDS can't reach.
-package-lock.json
 
-# testing
-coverage
-
-# production
-.next
-.swc
-_static
-out
-dist
-build
-
-# environment variables
+# Local configuration and secrets
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env.*
+!.env.example
 
-# misc
+# Editors and agents
 .DS_Store
-.vercel
-.netlify
-.vscode
-.eslintcache
-.unimportedrc.json
-tsconfig.tsbuildinfo
-tsconfig.jest.tsbuildinfo
-.github/vds_actions_key
-.github/vds_actions_key.pub
-
-# Claude Code (local/machine-specific)
+.idea/
+.vscode/
 .claude/settings.local.json
-.claude/launch.json
-
-# Override this machine's global `/*` rule for project-owned source additions.
-!/src/
-!/docs/
+.claude/worktrees/

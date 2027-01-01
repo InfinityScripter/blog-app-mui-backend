@@ -1,0 +1,2 @@
+internal/generated/** linguist-generated
+**/mocks/*.go linguist-generated

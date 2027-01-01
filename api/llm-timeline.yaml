@@ -1,0 +1,244 @@
+openapi: 3.0.3
+info:
+  title: LLM timeline
+  description: Entries for the timeline of language models. A job of the news bot writes them, the site adds them to its own list.
+  version: 1.0.0
+paths:
+  /api/llm-timeline/list:
+    get:
+      operationId: LlmTimelineListGet
+      summary: All entries, the oldest release first.
+      tags: [llm-timeline]
+      x-middlewares:
+        auth: none
+        # The server of the site reads this for all visitors and robots from one address.
+        rate-limit: {name: llmTimeline.list, requests: 600, window: 1m}
+      responses:
+        '200':
+          description: All entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TimelineModelsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/llm-timeline/{id}:
+    put:
+      operationId: LlmTimelineIdPut
+      summary: Create the entry with this id or replace it. An admin stops the job with the flag.
+      tags: [llm-timeline]
+      x-middlewares:
+        auth: admin
+        feature: autoPublishTimeline
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveTimelineModelRequest'
+      responses:
+        '200':
+          description: The entry is replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedTimelineModelResponse'
+        '201':
+          description: The entry is created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedTimelineModelResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/llm-timeline/{id}/delete:
+    delete:
+      operationId: LlmTimelineIdDeleteDelete
+      summary: Remove an entry. It works without the flag, because a mistake must be removable while publishing is off.
+      tags: [llm-timeline]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The entry is removed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedTimelineModelResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  parameters:
+    Id:
+      name: id
+      description: Lower-case words with hyphens, for example anthropic-claude-fable-5-1.
+      in: path
+      required: true
+      schema:
+        type: string
+  schemas:
+    TimelineModel:
+      type: object
+      required:
+        - id
+        - slug
+        - vendor
+        - name
+        - releaseDate
+        - contextTokens
+        - params
+        - highlight
+        - description
+        - capabilities
+        - sourceUrl
+        - wikiUrl
+        - funFact
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        vendor:
+          type: string
+        name:
+          type: string
+        releaseDate:
+          description: A day without time, for example 2026-09-01.
+          type: string
+        contextTokens:
+          type: integer
+          nullable: true
+        params:
+          type: string
+          nullable: true
+        highlight:
+          type: string
+        description:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+        sourceUrl:
+          type: string
+        wikiUrl:
+          type: string
+          nullable: true
+        funFact:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    TimelineModelsResponse:
+      type: object
+      required: [models]
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/TimelineModel'
+    SaveTimelineModelRequest:
+      type: object
+      required: [slug, vendor, name, releaseDate, highlight, description, sourceUrl]
+      properties:
+        slug:
+          type: string
+          maxLength: 200
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          x-error-message: slug must be kebab-case
+        vendor:
+          type: string
+          maxLength: 120
+          pattern: '[^\p{Z}\p{C}]'
+        name:
+          type: string
+          maxLength: 160
+          pattern: '[^\p{Z}\p{C}]'
+        releaseDate:
+          type: string
+          format: date
+          x-go-type: string
+          x-error-message: releaseDate must be YYYY-MM-DD
+        contextTokens:
+          description: The maximum is the limit of the INTEGER column.
+          type: integer
+          # Clients may write a whole number as 1000000.0 or 1e6. encoding/json refuses to read that into an int.
+          x-go-type: float64
+          minimum: 0
+          maximum: 2147483647
+          nullable: true
+        params:
+          type: string
+          maxLength: 200
+          pattern: '[^\p{Z}\p{C}]'
+          nullable: true
+        highlight:
+          type: string
+          maxLength: 500
+          pattern: '[^\p{Z}\p{C}]'
+        description:
+          type: string
+          maxLength: 8000
+          pattern: '[^\p{Z}\p{C}]'
+        capabilities:
+          type: array
+          maxItems: 16
+          items:
+            type: string
+            maxLength: 40
+            pattern: '[^\p{Z}\p{C}]'
+        sourceUrl:
+          description: The site puts it into a link, so other schemes are refused.
+          type: string
+          maxLength: 2000
+          pattern: '^\s*[hH][tT][tT][pP][sS]?://[^\s/?#]+([/?#].*)?\s*$'
+          x-error-message: must be an http(s) URL
+        wikiUrl:
+          type: string
+          maxLength: 2000
+          pattern: '^\s*[hH][tT][tT][pP][sS]?://[^\s/?#]+([/?#].*)?\s*$'
+          x-error-message: must be an http(s) URL
+          nullable: true
+        funFact:
+          type: string
+          maxLength: 2000
+          pattern: '[^\p{Z}\p{C}]'
+          nullable: true
+    SavedTimelineModel:
+      type: object
+      required: [model, created]
+      properties:
+        model:
+          $ref: '#/components/schemas/TimelineModel'
+        created:
+          type: boolean
+    SavedTimelineModelResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/SavedTimelineModel'
+    DeletedTimelineModel:
+      type: object
+      required: [id]
+      properties:
+        id:
+          type: string
+    DeletedTimelineModelResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/DeletedTimelineModel'

@@ -1,0 +1,327 @@
+openapi: 3.0.3
+info:
+  title: Benchmarks
+  description: Measurements of language models for the comparison page and the journal of their hourly checks.
+  version: 1.0.0
+paths:
+  /api/benchmarks/snapshot:
+    get:
+      operationId: BenchmarksSnapshotGet
+      summary: The last published measurements.
+      tags: [benchmarks]
+      x-middlewares:
+        auth: none
+      responses:
+        '200':
+          description: The snapshot, or null when nothing is published yet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/benchmarks/refresh:
+    post:
+      operationId: BenchmarksRefreshPost
+      summary: Check the sources now and publish what changed.
+      description: >-
+        409 means that another check is running, 502 that the measurements did not load, 503 that the check failed.
+        These failures have the same text in `error` and in `message`. 502 also has `changed`, because official prices
+        are published without new measurements.
+      tags: [benchmarks]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: The result of the check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/benchmark-monitor:
+    get:
+      operationId: AdminBenchmarkMonitorGet
+      summary: The journal of checks for a week, the newest first.
+      tags: [benchmarks]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: Checks.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MonitorEntry'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    Effort:
+      type: string
+      enum: [Default, Non-reasoning, low, medium, high, xhigh, max, persistent]
+      x-go-type: entities.Effort
+      x-go-type-import: &entities
+        path: github.com/InfinityScripter/blog-app-mui-backend/internal/entities
+    Reading:
+      description: Score, tokens per task, all tokens, cost per task, whole cost, seconds per task. The last three may be null.
+      type: array
+      minItems: 6
+      maxItems: 6
+      items:
+        type: number
+        nullable: true
+      x-go-type: entities.Reading
+      x-go-type-import: *entities
+    Readings:
+      description: Measurements by effort.
+      type: object
+      additionalProperties:
+        $ref: '#/components/schemas/Reading'
+      x-go-type: entities.Readings
+      x-go-type-import: *entities
+    Analysis:
+      description: A result of a separate index. Results of different versions are not comparable.
+      type: object
+      required: [version, effort, score, cost]
+      properties:
+        version:
+          type: number
+        effort:
+          $ref: '#/components/schemas/Effort'
+        score:
+          type: number
+        cost:
+          type: number
+          nullable: true
+      x-go-type: entities.BenchmarkAnalysis
+      x-go-type-import: *entities
+    Sample:
+      description: One model family with its measurements.
+      type: object
+      required: [name, slug, vendor, released, open, context, inputPrice, outputPrice, tier, full, code]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        vendor:
+          type: string
+        released:
+          type: string
+          format: date
+        open:
+          type: boolean
+        context:
+          type: number
+          nullable: true
+        inputPrice:
+          type: number
+          nullable: true
+        outputPrice:
+          type: number
+          nullable: true
+        tier:
+          type: string
+          enum: [Large, Medium, Small, Notable, Other]
+        analysis:
+          type: array
+          items:
+            $ref: '#/components/schemas/Analysis'
+        pricingSource:
+          type: string
+        contextSource:
+          type: string
+        metricsSource:
+          type: string
+        pricingDate:
+          type: string
+          format: date
+        full:
+          $ref: '#/components/schemas/Readings'
+        fullAsOf:
+          description: Days of general measurements that the last run of the source did not repeat.
+          type: object
+          additionalProperties:
+            type: string
+            format: date
+        code:
+          $ref: '#/components/schemas/Readings'
+      x-go-type: entities.BenchmarkSample
+      x-go-type-import: *entities
+    Trend:
+      description: The state of a model on a day when something changed.
+      type: object
+      required: [date, slug, score, cost, codeCost, inputPrice, outputPrice]
+      properties:
+        date:
+          type: string
+          format: date
+        slug:
+          type: string
+        score:
+          type: number
+        cost:
+          type: number
+          nullable: true
+        codeCost:
+          type: number
+          nullable: true
+        inputPrice:
+          type: number
+          nullable: true
+        outputPrice:
+          type: number
+          nullable: true
+        removed:
+          type: boolean
+      x-go-type: entities.BenchmarkTrend
+      x-go-type-import: *entities
+    Change:
+      description: One event for the list of updates.
+      type: object
+      required: [date, name, slug, metric]
+      properties:
+        date:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        name:
+          type: string
+        slug:
+          type: string
+        metric:
+          type: string
+          enum: [score, cost, inputPrice, outputPrice, added, mode]
+        suite:
+          type: string
+          enum: [full, code]
+        effort:
+          $ref: '#/components/schemas/Effort'
+        before:
+          type: number
+        after:
+          type: number
+      x-go-type: entities.BenchmarkChange
+      x-go-type-import: *entities
+    Snapshot:
+      description: The database keeps the same JSON.
+      type: object
+      required: [fetchedAt, sourceHash, samples]
+      properties:
+        fetchedAt:
+          description: When the source made the measurements available.
+          allOf:
+            - $ref: './definitions.yaml#/components/schemas/Timestamp'
+        sourceHash:
+          type: string
+        observedAt:
+          description: When the service checked the sources before this publication.
+          allOf:
+            - $ref: './definitions.yaml#/components/schemas/Timestamp'
+        publishedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        samples:
+          type: array
+          items:
+            $ref: '#/components/schemas/Sample'
+        supplements:
+          description: Released models without measurements, but with an official price or context.
+          type: array
+          items:
+            $ref: '#/components/schemas/Sample'
+        featuredKeys:
+          description: Keys of the newest flagships, `vendor:name` in lower case without spaces, dashes and underscores.
+          type: array
+          items:
+            type: string
+        retiredKeys:
+          description: Keys of models that left the source, by slug.
+          type: object
+          additionalProperties:
+            type: string
+        trends:
+          type: array
+          items:
+            $ref: '#/components/schemas/Trend'
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/Change'
+      x-go-type: entities.BenchmarkSnapshot
+      x-go-type-import: *entities
+    SnapshotResponse:
+      type: object
+      required: [snapshot]
+      properties:
+        snapshot:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Snapshot'
+    SourceStatus:
+      type: object
+      required: [name, url, status, count]
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+        status:
+          type: string
+          enum: [ok, error, unconfigured]
+        count:
+          description: How many models the source has data for.
+          type: integer
+        detail:
+          type: string
+      x-go-type: entities.SourceStatus
+      x-go-type-import: *entities
+    RefreshResponse:
+      type: object
+      required: [changed, skippedEfforts, fetchedAt, families, sources]
+      properties:
+        changed:
+          type: boolean
+        skippedEfforts:
+          description: Reasoning modes that the service does not know. Their measurements are not published.
+          type: array
+          items:
+            type: string
+        fetchedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        families:
+          type: integer
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceStatus'
+    MonitorEntry:
+      type: object
+      required: [checkedAt, status, published, families, added, sources]
+      properties:
+        checkedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        status:
+          description: A check can fail and still publish official prices.
+          type: string
+          enum: [changed, unchanged, failed]
+        published:
+          type: boolean
+        lastPublishedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        fetchedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        families:
+          type: integer
+        added:
+          description: Names of new models.
+          type: array
+          items:
+            type: string
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/SourceStatus'
+        error:
+          type: string

@@ -1,0 +1,12 @@
+# One config for every spec. The Makefile adds the package name and the output file.
+generate:
+  models: true
+  chi-server: true
+  strict-server: true
+  embedded-spec: true
+import-mapping:
+  ./definitions.yaml: github.com/InfinityScripter/blog-app-mui-backend/internal/generated/openapi/definitions
+output-options:
+  skip-prune: true
+  user-templates:
+    strict/strict-interface.tmpl: tools/templates/strict/strict-interface.tmpl

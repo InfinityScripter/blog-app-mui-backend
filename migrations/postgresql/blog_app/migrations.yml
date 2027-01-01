@@ -1,0 +1,3 @@
+# A best-effort migration may fail on old data: the service starts, the next start tries again.
+# 0002 needs unique e-mails without regard to letter case, docs/sql/merge-duplicate-users.sql repairs the data.
+best_effort: [V0002]

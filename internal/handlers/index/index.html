@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blog-app-mui-backend</title>
+<style>
+  body { margin: 0 auto; padding: 40px 24px; max-width: 860px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; line-height: 1.5; color: #1c2025; background: #fff; }
+  h2 { margin: 32px 0 4px; font-size: 18px; }
+  p { margin: 0 0 8px; }
+  ul { margin: 0; padding: 0; list-style: none; }
+  li { margin: 8px 0; overflow-wrap: anywhere; }
+  .method { display: inline-block; min-width: 64px; font-weight: 700; color: #0b6e4f; }
+  .access { padding: 0 6px; border-radius: 4px; font-size: 13px; background: #eef1f4; }
+  .note { color: #667080; font-size: 14px; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6e9ed; background: #14171a; }
+    .method { color: #4fc79b; }
+    .access { background: #2a2f35; }
+    .note { color: #98a2af; }
+  }
+</style>
+</head>
+<body>
+<main>
+<h1>blog-app-mui-backend</h1>
+<p>API-сервер: блог, вход, журнал AI-моделей, рассылка, файлы, админка и запись к кинологу (teacher.dog). Полное описание — в README.md репозитория.</p>
+{{- range .}}
+<section>
+<h2>{{.Title}}</h2>
+<p class="note">{{.Description}}</p>
+<ul>
+{{- range .Operations}}
+<li><span class="method">{{.Method}}</span> <code>{{.Path}}</code> <span class="access">{{.Access}}</span><br><span class="note">{{.Summary}}</span></li>
+{{- end}}
+</ul>
+</section>
+{{- end}}
+</main>
+</body>
+</html>
