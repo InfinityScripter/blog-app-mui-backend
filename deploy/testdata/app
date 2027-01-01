@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""A release for release_test.sh. The file `mode` next to the program says what is wrong with it.
+
+Without arguments the program answers like the service. With arguments it only writes the command down.
+"""
+
+import json
+import os
+import pathlib
+import signal
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+FOLDER = pathlib.Path(__file__).parent
+MODE = (FOLDER / 'mode').read_text().strip()
+POST = {'_id': 'post-1', 'comments': [{'id': 'comment-1'}], 'id': 'post-1'}
+SLOTS = '/api/dogs/booking/slots'
+# Modes that lose one address.
+MISSING = {'node': '/ping', 'broken-post': '/api/post/details?id=post-1', 'broken-booking': SLOTS}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        secret, environment = os.environ.get('JWT_SECRET'), os.environ.get('APP_ENV')
+        answers = {
+            '/who': {'folder': pathlib.Path.cwd().name, 'secret': secret, 'environment': environment},
+            '/ping': {'success': True},
+            '/api/post/list?limit=1': {'posts': [] if MODE == 'no-posts' else [POST]},
+            '/api/post/details?id=post-1': {'post': POST},
+            SLOTS: {'data': {'slots': []}},
+        }
+        answers.pop(MISSING.get(MODE), None)
+        self.send_response(200 if self.path in answers else 500)
+        self.end_headers()
+        self.wfile.write(json.dumps(answers.get(self.path), separators=(',', ':')).encode())
+        # The last address that release.sh asks for, so the first look at the release is good.
+        if MODE == 'dies-later' and self.path == SLOTS:
+            threading.Timer(0.2, os._exit, [1]).start()
+
+    def log_message(self, *args):
+        pass
+
+
+def stop(*args):
+    # Node writes to its log until the end. These lines must not get into the output of release.sh.
+    sys.exit('the last line of Node' if MODE == 'node' else 0)
+
+
+if len(sys.argv) > 1:
+    if MODE == 'wrong-environment':
+        sys.exit('JWT_SECRET is not set')
+    if MODE == 'broken-changelog' and sys.argv[1] == 'seed-changelog':
+        sys.exit('the changelog is broken')
+    with open(os.environ['DEPLOY_ROOT'] + '/commands', 'a') as commands:
+        print(FOLDER.name, os.environ.get('APP_ENV'), os.environ.get('JWT_SECRET'), *sys.argv[1:], file=commands)
+elif MODE == 'crash':
+    sys.exit('the release crashed')
+else:
+    signal.signal(signal.SIGTERM, stop)
+    # Any other address in the environment means that nobody finds the service.
+    port = 0 if 'HTTP_LISTEN_ADDRESS' in os.environ else int(os.environ['FAKE_PORT'])
+    HTTPServer(('127.0.0.1', port), Handler).serve_forever()

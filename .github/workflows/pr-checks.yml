@@ -1,52 +1,77 @@
 name: PR Checks
 
-# До этого воркфлоу у PR не было НИКАКИХ проверок: backend-cicd деплоит только
-# по push в main, prod-smoke ходит по расписанию. Любой PR показывал «зелёный»
-# просто потому, что проверять было нечему (так в PR #19 чуть не уехали
-# сломанные типы — их держал только локальный запуск tsc).
-#
-# tsc здесь НАМЕРЕННО без --incremental: протухший .tsbuildinfo умеет молча
-# глотать ошибки (см. fix ae8e63c), а в CI инкрементальность и не нужна.
-
 on:
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
+  # backend-cicd.yml runs the same checks before it touches the server.
+  workflow_call:
+
+permissions:
+  contents: read
 
 concurrency:
-  group: pr-checks-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
+  go:
+    name: Linter, Go tests, generated code
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 20
+    services:
+      postgres: &postgres
+        image: postgres:16-alpine
+        env:
+          # The database lives for one run and is open only to this machine.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 3s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          node-version: 20
-          cache: yarn
+          go-version-file: go.mod
+      - uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
+          install-only: true
 
-      - name: Install (frozen lockfile)
-        run: corepack yarn@1.22.22 install --frozen-lockfile
+      - name: Generated code is up to date
+        run: |
+          make update
+          git add --all
+          git diff --cached --exit-code || { echo '::error::Run "make update" and commit the result'; exit 1; }
 
-      - name: Prettier
-        run: yarn fm:check
+      - run: make check
 
-      - name: ESLint
-        run: yarn lint
+  contract:
+    name: Contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: make test-testsuite
 
-      - name: TypeScript (no incremental cache)
-        run: yarn tsc --noEmit
-
-      - name: Tests
-        run: yarn jest --ci
-
-      - name: Production build
-        run: yarn build
+  scripts:
+    name: Deploy scripts and workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: shellcheck deploy/*.sh deploy/testdata/bin/* testsuite/run.sh
+      - run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+      - run: deploy/release_test.sh

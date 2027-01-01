@@ -1,0 +1,17 @@
+#!/bin/bash
+# journalctl for release_test.sh: the lines after the moment from --since, all or only of the programs from --identifier.
+set -euo pipefail
+
+names='' since=0
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --identifier) names+=" $2 " ;;
+    --since) since=${2#@} ;;
+  esac
+  shift
+done
+
+while read -r time name line; do
+  if [ "$time" -ge "$since" ] && [[ -z $names || $names == *" $name "* ]]; then echo "$line"; fi
+done < "$DEPLOY_ROOT/journal"

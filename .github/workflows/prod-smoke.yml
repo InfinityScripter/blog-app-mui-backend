@@ -1,18 +1,7 @@
 name: Prod Smoke
 
-# End-to-end production monitor: catches the class of incident where the
-# backend or the Vercel frontend serves errors/404s/empty feeds while both
-# deploy pipelines look green (2026-07-03: every post page shipped as a
-# cached 404). Runs from the default branch on a schedule; on failure it
-# opens (or comments on) a `prod-smoke` issue so it can't fail silently.
-#
-# The frontend is i18n'd with next-intl `localePrefix: "always"` — a bare
-# path (`/`, `/news/`, `/post/<id>/`) 307-redirects to a locale-prefixed one
-# (`/ru/…`, `/en/…`) that renders the actual page. So a healthy site page is
-# NOT a plain 200 on the bare path; it's "redirect to a locale prefix, then
-# the prefixed page is 200". `probe_page` asserts exactly that contract, so
-# the check breaks if EITHER the bare→locale redirect breaks (500/404/wrong
-# target) OR the resolved page breaks.
+# Notices when production answers with errors although the last deploy was fine. A failure opens an issue with the
+# label prod-smoke, the next good run closes it: an open issue means that production is broken now.
 
 on:
   schedule:
@@ -27,160 +16,52 @@ concurrency:
   group: prod-smoke
   cancel-in-progress: false
 
-env:
-  API_URL: https://api.aifirst.us.com:8444
-  SITE_URL: https://aifirst.us.com
-  # Locale prefixes the bare-path redirect is allowed to land on. Mirror of
-  # the frontend's LOCALES (src/i18n/locales.ts). Add a language there → add
-  # it to this alternation.
-  LOCALE_RE: '/(ru|en)/'
-
 jobs:
   smoke:
     runs-on: ubuntu-latest
-
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Probe API and frontend
-        run: |
-          set -uo pipefail
-          fails=""
+      - uses: actions/checkout@v7
 
-          # Every check retries once after 15s before counting as a failure:
-          # a single request can land mid-ISR-regeneration and flake, and a
-          # false positive here means a noisy GitHub issue.
+      - name: Look at the API and the site
+        id: smoke
+        run: deploy/smoke.sh | tee smoke.log
 
-          probe_api() { # probe_api <name> <url> — backend endpoint, expect plain 200
-            local name="$1" url="$2" code
-            for _try in 1 2; do
-              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" || echo "000")
-              if [ "$code" = "200" ]; then break; fi
-              sleep 15
-            done
-            if [ "$code" != "200" ]; then
-              echo "FAIL $name: $url -> $code"
-              fails="$fails\n- $name: $url -> $code"
-            else
-              echo "ok   $name: $code"
-            fi
-          }
-
-          probe_page() { # probe_page <name> <bare-url> — frontend page.
-            # Healthy = bare path 307/308-redirects to a locale prefix AND the
-            # followed page is 200. A plain 200 on the bare path (no i18n redirect)
-            # is also accepted so the check doesn't wedge if localePrefix changes.
-            local name="$1" url="$2" code loc followed detail
-            for _try in 1 2; do
-              detail=""
-              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url" || echo "000")
-              loc=$(curl -s -o /dev/null -w '%{redirect_url}' --max-time 20 "$url" || echo "")
-              followed=$(curl -sL -o /dev/null -w '%{http_code}' --max-time 25 "$url" || echo "000")
-
-              if [ "$code" = "200" ]; then
-                detail="ok-bare"
-              elif { [ "$code" = "307" ] || [ "$code" = "308" ]; } \
-                   && printf '%s' "$loc" | grep -Eq "$LOCALE_RE"; then
-                detail="redirect $code -> $loc"
-              else
-                detail="bad-redirect $code loc=${loc:-none}"
-              fi
-
-              # Pass only when the redirect contract holds AND the resolved page is 200.
-              if { [ "$code" = "200" ] || [ "$detail" != "${detail#redirect}" ]; } \
-                 && [ "$followed" = "200" ]; then
-                echo "ok   $name: $detail, followed=200"
-                return
-              fi
-              sleep 15
-            done
-            echo "FAIL $name: $url -> ${detail:-$code} (followed=$followed)"
-            fails="$fails\n- $name: $url -> ${detail:-$code} (followed=$followed, expected redirect to $LOCALE_RE then 200)"
-          }
-
-          # 1. Backend API: list answers and actually contains posts.
-          list_json=$(curl -s --max-time 20 "$API_URL/api/post/list" || true)
-          post_id=$(echo "$list_json" | grep -o '"id":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
-          if [ -z "$post_id" ]; then
-            echo "FAIL api-list: no posts in response"
-            fails="$fails\n- api-list: empty or unreachable ($API_URL/api/post/list)"
-          else
-            echo "ok   api-list: got posts (sample id $post_id)"
-            # 2. Cold-loaded details route — 500s here while list is fine is
-            #    the deploy-window signature. Backend host, no i18n redirect.
-            probe_api "api-details" "$API_URL/api/post/details?id=$post_id"
-            # 3. The prerendered post page must not be a cached 404. Bare path
-            #    redirects to the locale prefix, then that page must be 200.
-            probe_page "site-post-page" "$SITE_URL/post/$post_id/"
-          fi
-
-          # 4. Public pages render (bare path → locale redirect → 200; a Next
-          #    404/500 would surface as a non-200 followed status).
-          probe_page "site-home" "$SITE_URL/"
-          probe_page "site-news" "$SITE_URL/news/"
-          probe_page "site-blog" "$SITE_URL/post/"
-
-          # 5. The news feed page actually SHOWS news: its HTML must reference
-          #    at least one /post/ link — an empty ISR-cached feed renders 200
-          #    but links to nothing. Follow redirects (-L): the bare /news/ is a
-          #    307 to /<locale>/news/, and only the resolved page has the HTML.
-          # NB: no `echo "$html" | grep -q` here — grep exits on first match,
-          # echo takes SIGPIPE (141) and pipefail fails the whole check. Pure
-          # shell substring match instead.
-          news_ok=0
-          for _try in 1 2; do
-            news_html=$(curl -sL --max-time 25 "$SITE_URL/news/" || true)
-            case "$news_html" in
-              */post/*) news_ok=1 ;;
-            esac
-            if [ "$news_ok" = "1" ]; then break; fi
-            sleep 15
-          done
-          if [ "$news_ok" != "1" ]; then
-            echo "FAIL site-news-content: no post links in /news/ HTML"
-            fails="$fails\n- site-news-content: /news/ renders but contains no post links (empty feed cached?)"
-          else
-            echo "ok   site-news-content"
-          fi
-
-          if [ -n "$fails" ]; then
-            printf "PROD_SMOKE_FAILS<<EOF\n%b\nEOF\n" "$fails" >> "$GITHUB_ENV"
-            echo "::error::Prod smoke failed:$(printf '%b' "$fails")"
-            exit 1
-          fi
-
-      - name: Open or update prod-smoke issue
-        if: failure()
+      - name: Open or close the issue
+        # A failed checkout says nothing about production.
+        if: always() && steps.smoke.outcome != 'skipped'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ steps.smoke.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          set -euo pipefail
-          title="Prod smoke failing: посты/новости недоступны или API отвечает ошибками"
-          body="Автоматический смоук прода упал ($(date -u '+%Y-%m-%d %H:%M UTC')).
+          issue=$(gh issue list --label prod-smoke --state open --author app/github-actions --json number --jq '.[0].number // empty')
 
-          Проверки:${PROD_SMOKE_FAILS:-см. лог}
-
-          Ран: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-
-          Куда смотреть: nginx access.log и \`journalctl -u blog-backend\` на VDS (ssh blog), Vercel deployments фронта. Плейбук инцидента: memory deploy-outage-window."
-          existing=$(gh issue list --repo "${{ github.repository }}" --label prod-smoke --state open --author "app/github-actions" --json number --jq '.[0].number' || true)
-          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
-            gh issue comment "$existing" --repo "${{ github.repository }}" --body "$body"
-          else
-            gh label create prod-smoke --repo "${{ github.repository }}" --color B60205 --description "Автосмоук прода упал" 2>/dev/null || true
-            gh issue create --repo "${{ github.repository }}" --title "$title" --label prod-smoke --body "$body"
+          if [ "$OUTCOME" = success ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "Все проверки снова проходят. Журнал: $RUN_URL"
+            exit
           fi
 
-      # Симметрия к шагу выше: фейл открывает/комментирует issue, значит
-      # восстановление обязано его закрывать — иначе issue висит открытым
-      # неделями после починки (как #18), а «открытый prod-smoke issue»
-      # перестаёт означать «прод сейчас лежит».
-      - name: Close recovered prod-smoke issue
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          existing=$(gh issue list --repo "${{ github.repository }}" --label prod-smoke --state open --author "app/github-actions" --json number --jq '.[0].number' || true)
-          if [ -n "$existing" ] && [ "$existing" != "null" ]; then
-            gh issue close "$existing" --repo "${{ github.repository }}" \
-              --comment "Смоук снова зелёный ($(date -u '+%Y-%m-%d %H:%M UTC')): все проверки прошли. Закрываю автоматически. Ран: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          cat > body.md << EOF
+          Проверка прода $(date -u '+%Y-%m-%d %H:%M') UTC нашла ошибки:
+
+          \`\`\`
+          $(cat smoke.log)
+          \`\`\`
+
+          Журнал запуска: $RUN_URL
+
+          Что делать: на сервере посмотри \`systemctl status blog-backend\` и \`journalctl -u blog-backend -n 100 -o cat\`.
+          Как вернуть прошлую версию, написано в docs/deploy.md.
+          EOF
+
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file body.md
+          else
+            gh label create prod-smoke --color B60205 --description 'Прод не прошёл проверку' 2> /dev/null || true
+            gh issue create --title 'Прод не прошёл проверку' --label prod-smoke --body-file body.md
           fi

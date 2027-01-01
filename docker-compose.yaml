@@ -1,0 +1,53 @@
+# The local environment. Ports are open only for this computer.
+#   make db-up                                PostgreSQL for the service and the tests
+#   docker compose --profile search up -d     PostgreSQL and OpenSearch
+#   docker compose --profile app up --build   PostgreSQL and the service itself, no Go needed
+#   docker compose down --volumes             stop and delete all data, without --volumes the data stays
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      # Any password is right: the port is open only for this computer.
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: blog_app
+    ports:
+      - 127.0.0.1:${POSTGRES_PORT:-5432}:5432
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U postgres -d blog_app]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.0
+    profiles: [search]
+    # The server uses this part too, see docs/deploy.md. There it must come back after a reboot.
+    restart: unless-stopped
+    environment:
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - 127.0.0.1:9200:9200
+    volumes:
+      - opensearch:/usr/share/opensearch/data
+
+  app:
+    build: .
+    profiles: [app]
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/blog_app
+      DOGS_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/dogs_teacher
+    ports:
+      - 127.0.0.1:${APP_PORT:-7272}:7272
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  opensearch:

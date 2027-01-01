@@ -1,0 +1,14 @@
+#!/bin/bash
+# systemd-run for release_test.sh: runs the program with the variables from the environment file.
+set -euo pipefail
+
+environment=()
+
+while [[ $1 == --* ]]; do
+  case $1 in
+    --property=EnvironmentFile=*) mapfile -t environment < "${1#--property=EnvironmentFile=}" ;;
+  esac
+  shift
+done
+
+exec env -i PATH="$PATH" DEPLOY_ROOT="$DEPLOY_ROOT" "${environment[@]}" "$@"
