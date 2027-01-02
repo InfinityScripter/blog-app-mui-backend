@@ -57,6 +57,7 @@ systemctl cat blog-backend
 grep -rn 7272 /etc/nginx/
 uname -m
 df -h /opt
+sudo -u postgres psql blog_app -c 'SELECT id, title FROM posts WHERE char_length(title) > 300 OR char_length(description) > 1000 OR char_length(content) > 50000'
 ```
 
 - В описании службы могут быть строки `Environment=` или `EnvironmentFile=` с другим файлом. Новая версия читает только
@@ -68,6 +69,8 @@ df -h /opt
   мимо nginx, добавь в настройки `HTTP_LISTEN_ADDRESS=0.0.0.0:7272`.
 - `uname -m` должен ответить `x86_64`: GitHub собирает программу для таких процессоров.
 - Одна версия занимает около 40 МБ. Хватит 300 МБ свободного места.
+- Последняя команда ищет слишком длинные посты, нужен ответ `(0 rows)`. Если пост нашёлся, сократи его: новая версия такой
+  не сохранит, даже если поменять в нём одно слово.
 
 ### 2. Сделай копию баз
 

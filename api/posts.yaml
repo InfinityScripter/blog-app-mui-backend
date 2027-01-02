@@ -694,8 +694,19 @@ components:
     PostTitle:
       type: string
       pattern: '[^\p{Z}\p{C}]'
+      maxLength: 300
       x-go-type-skip-optional-pointer: true
-      x-error-message: must not be empty
+      x-error-message: Нужен заголовок от 1 до 300 символов
+    PostContent:
+      description: HTML or Markdown. The site shows texts up to this length.
+      type: string
+      maxLength: 50000
+      x-error-message: Текст вместе с разметкой длиннее 50 000 символов. Сократите его или разделите на два поста
+    PostSummary:
+      description: It stands in lists and in search results, so every page of the site carries it.
+      type: string
+      maxLength: 1000
+      x-error-message: Не больше 1000 символов
     StringList:
       description: A list, or one text with commas. An explicit null clears the list.
       nullable: true
@@ -735,17 +746,17 @@ components:
         metaKeywords:
           $ref: '#/components/schemas/StringList'
         content:
-          type: string
+          $ref: '#/components/schemas/PostContent'
         tags:
           $ref: '#/components/schemas/StringList'
         metaTitle:
-          type: string
+          $ref: '#/components/schemas/PostSummary'
         coverUrl:
           $ref: '#/components/schemas/CoverInput'
         metaDescription:
-          type: string
+          $ref: '#/components/schemas/PostSummary'
         description:
-          type: string
+          $ref: '#/components/schemas/PostSummary'
         favoritePerson:
           type: array
           items:
@@ -762,17 +773,17 @@ components:
         metaKeywords:
           $ref: '#/components/schemas/StringList'
         content:
-          type: string
+          $ref: '#/components/schemas/PostContent'
         tags:
           $ref: '#/components/schemas/StringList'
         metaTitle:
-          type: string
+          $ref: '#/components/schemas/PostSummary'
         coverUrl:
           $ref: '#/components/schemas/CoverInput'
         metaDescription:
-          type: string
+          $ref: '#/components/schemas/PostSummary'
         description:
-          type: string
+          $ref: '#/components/schemas/PostSummary'
         favoritePerson:
           type: array
           items:

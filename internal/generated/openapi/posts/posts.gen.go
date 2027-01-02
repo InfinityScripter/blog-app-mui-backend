@@ -99,18 +99,25 @@ type EditCommentRequest struct {
 
 // EditPostRequest Absent fields stay as they are.
 type EditPostRequest struct {
-	Content *string `json:"content,omitempty"`
+	// Content HTML or Markdown. The site shows texts up to this length.
+	Content *PostContent `json:"content,omitempty"`
 
 	// CoverUrl An address, or the object of the upload form. A blank value and null mean "no picture of my own".
-	CoverUrl        CoverInput        `json:"coverUrl"`
-	Description     *string           `json:"description,omitempty"`
-	FavoritePerson  *[]FavoritePerson `json:"favoritePerson,omitempty"`
-	MetaDescription *string           `json:"metaDescription,omitempty"`
+	CoverUrl CoverInput `json:"coverUrl"`
+
+	// Description It stands in lists and in search results, so every page of the site carries it.
+	Description    *PostSummary      `json:"description,omitempty"`
+	FavoritePerson *[]FavoritePerson `json:"favoritePerson,omitempty"`
+
+	// MetaDescription It stands in lists and in search results, so every page of the site carries it.
+	MetaDescription *PostSummary `json:"metaDescription,omitempty"`
 
 	// MetaKeywords A list, or one text with commas. An explicit null clears the list.
-	MetaKeywords StringList     `json:"metaKeywords"`
-	MetaTitle    *string        `json:"metaTitle,omitempty"`
-	Publish      *PublishStatus `json:"publish,omitempty"`
+	MetaKeywords StringList `json:"metaKeywords"`
+
+	// MetaTitle It stands in lists and in search results, so every page of the site carries it.
+	MetaTitle *PostSummary   `json:"metaTitle,omitempty"`
+	Publish   *PublishStatus `json:"publish,omitempty"`
 
 	// Tags A list, or one text with commas. An explicit null clears the list.
 	Tags  StringList `json:"tags"`
@@ -130,18 +137,25 @@ type LatestPostsResponse struct {
 
 // NewPostRequest The same fields as in EditPostRequest. They are not joined with allOf, because its failure does not name the field.
 type NewPostRequest struct {
-	Content *string `json:"content,omitempty"`
+	// Content HTML or Markdown. The site shows texts up to this length.
+	Content *PostContent `json:"content,omitempty"`
 
 	// CoverUrl An address, or the object of the upload form. A blank value and null mean "no picture of my own".
-	CoverUrl        CoverInput        `json:"coverUrl"`
-	Description     *string           `json:"description,omitempty"`
-	FavoritePerson  *[]FavoritePerson `json:"favoritePerson,omitempty"`
-	MetaDescription *string           `json:"metaDescription,omitempty"`
+	CoverUrl CoverInput `json:"coverUrl"`
+
+	// Description It stands in lists and in search results, so every page of the site carries it.
+	Description    *PostSummary      `json:"description,omitempty"`
+	FavoritePerson *[]FavoritePerson `json:"favoritePerson,omitempty"`
+
+	// MetaDescription It stands in lists and in search results, so every page of the site carries it.
+	MetaDescription *PostSummary `json:"metaDescription,omitempty"`
 
 	// MetaKeywords A list, or one text with commas. An explicit null clears the list.
-	MetaKeywords StringList     `json:"metaKeywords"`
-	MetaTitle    *string        `json:"metaTitle,omitempty"`
-	Publish      *PublishStatus `json:"publish,omitempty"`
+	MetaKeywords StringList `json:"metaKeywords"`
+
+	// MetaTitle It stands in lists and in search results, so every page of the site carries it.
+	MetaTitle *PostSummary   `json:"metaTitle,omitempty"`
+	Publish   *PublishStatus `json:"publish,omitempty"`
 
 	// Tags A list, or one text with commas. An explicit null clears the list.
 	Tags  StringList `json:"tags"`
@@ -197,6 +211,9 @@ type PostAuthor struct {
 	Name      string  `json:"name"`
 }
 
+// PostContent HTML or Markdown. The site shows texts up to this length.
+type PostContent = string
+
 // PostListResponse defines model for PostListResponse.
 type PostListResponse struct {
 	// HasMore There is a next page. Only in a page.
@@ -216,6 +233,9 @@ type PostResponse struct {
 type PostSearchResponse struct {
 	Results []Post `json:"results"`
 }
+
+// PostSummary It stands in lists and in search results, so every page of the site carries it.
+type PostSummary = string
 
 // PostTitle defines model for PostTitle.
 type PostTitle = string
@@ -2670,59 +2690,64 @@ func (sh *strictHandler) PostIdViewPost(w http.ResponseWriter, r *http.Request, 
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7Fzrbxs3tv9XCN5+uPdiJDkp0A/6svCmzdZYpzESewvUdgpqeDTDZoackhzLQqr/fXFIzkPzkGRbRl8G",
-	"2iCa4ePwnN95c/KFxiovlARpDZ1/oRpMoaQB94PDUkhhhZLm5++0VhofxkpakBb/yooiEzHDAbNfjJL4",
-	"zMQp5Az/9pWGJZ3T/5k1O8z8WzPrr7zZbCLKwcRaFPiczullCkTDryUYS5ZMZMCnBJ8Zy2xpCJOc2BRI",
-	"DsawBAjcFxkTkqzS9ZTiamEzpOWU8zcqz0HaD35BfFhoVYC2wh82LLOP8rDMuzB6E9GCaZA2PD/jnnHd",
-	"c8T+NbGKMGlWoKfkR2FTVVoiLLGtEcIQRiSsiJIwpRGVZZaxRQZ0bnUJEbXrAuicGquFTHB/y5IrA042",
-	"e8ZuIor8FBo4nV/XJ76tB6rFLxBbXPRNymQC/EIZ+yFAYifLelQVyth9vMTVcawp4xiMaa2zUCoDJnsk",
-	"VyOjeu+w0+AZPEf7dLM7Zpm+0tkBPIuo4IMH3HV4yfJxrgA/tQ/Rj0uRg7EsL6hjRpGtWwcTFnKzb7UP",
-	"OAlnB3qY1sz9Lg3os6HjddguOK0Hh9NFLS52peFO2KF1h4DeNZwsmLWgJZ3T6083N8WXnzb455vNLe0K",
-	"JqL3E0DLMakFQfPSWCKVJQsgkBd27Te5A30mi9L2NfNUEsa5BmMiorRTQ08dUUv3qywyxThZKp1PySlZ",
-	"ZEx+JncsK8GZH8QOyYFJckOlIoWIbakBJ+drolbyhg5psJLwfknn1/sMzR3oc+XNK91Eu0dfOUKBu1l0",
-	"czvKngVSTlJri/81/0euPpzjwRkxwsJEQ8asuANSMJs6DidqEtiO9n36ga3e1ZKu307MZ1FMlGMqyyaF",
-	"EtKC9qetBFAfZNA64u6kKK0hNhUmMFhIq5wQgoiQrazicUSMQrLdQngEITMhgXBmGZpQDcvSAEf2N5j6",
-	"dH1zY25u7ipk3X95+93bt5vb///qt0/X6fe31/bS/19c3F6bj7f/mM9mv32a0QGj8C1kYGGfT4nbTiEX",
-	"8hxkYlM6fzVkZoxX0x6D0E+QjpNBp4G4Q4YxS+LmOfrFysWMe4/avg66r4e5keaQQzr+HRf2r8CmY4YH",
-	"j+VvtNNlI6e9v67Z3LF2CwPSkqWAjBuMotaEIWdgTZh2sUZXLHWk1xNDjEodPOheK+atbze+G1h1ye6U",
-	"FhYuQIdw8iD/9nZ72oCjy8Gyb/dsjmP+DeuV0nzvjh/drHNhbDXzUthsxOeXi0yYdG8w5Id9dMFtiOse",
-	"SIetaNgXdHliN5sBFL3tieApsdNIINRBuBs1BOlzZsE4UJvxKDRrBh2MmCry3MZJh6z2wkPU/QCrnfrm",
-	"PBvLodI4ZoiQpKOmLqVxCugil1+UkMDJCo0Zy7L3y4gsIGalASKscWkQRhhcgXHjkXXOSbo9XnT476jD",
-	"bcz66UNovVBDrvdnwXcAFxFbJd3CAtHAuCELZdPpYECeqInXeHoOCYvXZxx3ZqVNlT7kTKd+5CaqnN7h",
-	"Gl3lGQPAaenA9jm/v3x3XkX6hQq6SDJhbF1cMMB0nBKunLYZkBhTTGk0ok1vNHBhfwhWr8/VIlVWJZoV",
-	"KeiteJYstcrJlTRFxkzqCBGaWNC5IUG+xCpiUrVydDm9r4jMhPx8UKmgReOhFrxtJPovNbCn5bO/mzUZ",
-	"zeofbmRqinojh0zY8Y0MaqWQCfK1j7p3QpYWDIIHx4VSk1OIKXkvszX6JBtg3wK2kBYS0G0jdvg57egZ",
-	"rbIse9NS7r6ObOkfB8tEZkisSlkH8IasQu3MR/BmSt5bp1EFaJdmVhM6pqp9KCSkgkn7VN0xH1Omdw74",
-	"j4DVyPuy4E/Uj0MrND+7Eo37o4JRJYZtJWtpdN9m9SxEEH4buX0d6WjEFlu2mdiVf08MPYVveYJWBSp4",
-	"lLYBajN7zP2d1o6oj7otg1oZZeZLs7lCCtBer7SwQib9OOvZwuJ2nW3sXBg7jMfHKTPvlB52SBqqevO9",
-	"JQVLoLEJzP+mgzWDIwTbQfYj0ijzhfeQbiuiJEbDjiKzg8Ra9TqcLEZj+N0F7sOL2AMbju730cUU47tq",
-	"MGV27GSmWnSMqNotHbsEe3ihEMlAq/G4hsNuWzzS+tiaNsYarCyFgs5z90JGyRwHlLf2nUS0A+NHBRZd",
-	"SIdFdhARZs6/UJBljpO4Zkvb+CRo1wgb/tQVvb9Mm6bVk+stjl7s1B1tpFVYag3StrsJ6ITQ9YBujF87",
-	"OvKZhDLDmcloDOFfjWcrFSXONz6RjCN0lIaQ10qe+/VOF0q6zo6SQCz6OFdYwZCCmSk5la5pLGJhfSsn",
-	"zoBpsxUOjzdvDg6HeyNuj9Va2e769PWe2fSg4k7TZhoqCQ5eA2CcC0/VRWtPz6NRy9iBGArEFeZdUpIJ",
-	"xFrO1iHLxf5O4aLAQVS3msbB2ixZZuA2engP+XbPodsNyoON/lOa2vsIamxNj6lXl2+IFTl4pOciy4SB",
-	"WEluImxjErhneZEBeX3y+pvJq9eT168vX53MT/C/6cnJyU/Ia2x3MkvnFAPqCa42Vu0JD21Fz7ShrI1i",
-	"kRdK2waSNBE2LRfTWOWzM+nOtf7oDgF6tshUMmFFMclLMVmw+DNIPnO4lyyb2cbMuisjQi7VgOprK+IM",
-	"/CURCStTmS9c3LPGugpLlV1M63RpTn3FN6J3oI1f7tX0ZHqCQlAFSFYIOqdfT0+mX/vuYuqEPGOFmDGe",
-	"Czlz4ebsi+AbT1kG1mGkTk/RGtNTHOv2OuO+neiW0ywHC9p4G4O7h25sqKw5y9nAx2tcc+uma3Zvo+07",
-	"Pa9PTp7lFk/d8Rq+x4MswVTDM4NPA6JZmY062ZrswdtCqGB5zvSazkMzljC5DmW8U5ILY4RM6n2lstjx",
-	"c+HqtEpr25nB/SQXnGewqrJ9zDHpnDqJuv3CDYJxIV6U9tkk6CK7fyq+Pprwuu3CzWbTpWrzjNjZSrxG",
-	"QBP7S0heqEdFjL/e1EIMbuerCq4x6mMAw3J4FFg2kTcHOGEWoiMclsAAhJAT3/ox/4IxBP1agl4/GkLR",
-	"QGjEZFKyBBoH7Cr8dWMpZXdQ986BKC0SIVnmoijkyRBVuCb9vYzRIYA6PpDey2DbnE8R1jQehXzwddmG",
-	"p74mybDgcidg9SBoSSUBZY4eORO5cLQHvrtjVTCrrYWh829OTiK6EpKrFXqxnG462PQtzp3Q9D3YQWT2",
-	"GexcaOVrVQHSM8cd2WRlMoacqlL5Auk2pIfa3wPIviowWF6qUjtum+MiHMUqYQXGkjqL9/sQuI+h8JxW",
-	"MrBdGCf3h2O7i0yxD5fiIFSGa0EJyps4xXH0+saBoxY1mCUQEds6qTvfUmj0DdVFXZtCToQ7osuEU5VB",
-	"SDHxt8o4TvWTRuBU+PxuJ6wHYeg0/hETLUseMw3u46zkcLl/9t/Cr2wV2Ac08MLBZdXgpG6xHVUV/TY1",
-	"Y++EEVZpnzIDuHqGi0BIAta4grm3xHlEGCkNaP9CYenGpz9qJSOibAra4LuWhisJ5kFKXBUpdjopp9UP",
-	"8lASVu1KfN8OhFs49Hmi5M4dn4OC5FdH233oFv5IaINfDBw/vPlRo/KGol5tCJtbC9XNiQpYQe2l8qDy",
-	"71L2MCQhUrvuwN/D2OkQfFvl4BC6+vkA63ZDUeA3NNwKAVOfv64vGJFI4BMhnb5FxBXADbFKoXquA1v8",
-	"fGIAgjZ2POuYIeTMpAvFNH+xyv0+2h/CLufMxq625FjnA4PFVlhwXIMa9KJtUr/eY1GxLjWLt65gDBeo",
-	"8Fhn1XdT5plLVMc33YNX9H+HKsdQ+3BXlay6+9mqTT5LsQydf+u7tAScaarz2HC1xrVPwuDmvvxDbXm0",
-	"w4E3EAt+/M8CsP5HhS/oOuWcsBpVHjoh17KqefNIDJX7IfSnq8G+QGi4Nlv5UNdV3jZWSgdMPTmsdL6w",
-	"8X+7PaG3nC+tmuN5n/quwJNlCFxU/cU4HROga3m4AS9tmuNnoM/erUGLkIg7kNUHNY1leCyQdvoUx/qX",
-	"nt4LWEatTuti3U7DU13S+5PZnoG7hX/s8OT5UBVY0YaQ+xcDSi1dS0C66NZVe46fH7Xk8IKeF/Q8zItV",
-	"YihfsPOCnUOcGl5N2N1yOeN4Yf5ZzdEzSnXrE4Md3ZTmGxTkyLGTXH8VxH2T5zepP0I96q0QJ8x91eHN",
-	"5r8DAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

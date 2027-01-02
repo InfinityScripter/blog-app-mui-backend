@@ -532,6 +532,39 @@ async def test_create_names_wrong_field(service_client, author, body, field):
     assert response.json()['message'].startswith(f'{field}: ')
 
 
+async def test_longest_post(service_client, author):
+    longest = {'title': 'я' * 300, 'description': 'я' * 1000, 'content': 'я' * 50_000}
+
+    created = await service_client.post('/api/post/new', json=longest, headers=author)
+    edited = await service_client.put(f'/api/post/{created.json()["post"]["id"]}/edit', json=longest, headers=author)
+
+    assert (created.status, edited.status) == (201, 200)
+    assert edited.json()['post']['content'] == longest['content']
+
+
+@pytest.mark.go_only('the previous backend had no limits')
+@pytest.mark.parametrize('changes, message', [
+    ({'title': 'я' * 301}, 'title: Нужен заголовок от 1 до 300 символов'),
+    ({'description': 'я' * 1001}, 'description: Не больше 1000 символов'),
+    ({'metaDescription': 'я' * 1001}, 'metaDescription: Не больше 1000 символов'),
+    (
+        {'content': 'я' * 50_001},
+        'content: Текст вместе с разметкой длиннее 50 000 символов. Сократите его или разделите на два поста',
+    ),
+], ids=['title', 'description', 'meta', 'content'])
+async def test_too_long_post(service_client, full_post, author, bot_auth, select, changes, message):
+    for method, path, headers in (
+        ('POST', '/api/post/new', author),
+        ('POST', '/api/post/new', bot_auth),
+        ('PUT', '/api/post/post-1/edit', author),
+        ('PATCH', '/api/post/post-1/edit', author),
+        ('PUT', '/api/admin/posts/post-1', bot_auth),
+    ):
+        response = await service_client.request(method, path, json={'title': 'Title', **changes}, headers=headers)
+        assert (response.status, response.json()) == (400, {'success': False, 'message': message})
+    assert select('SELECT title, content FROM posts') == [{key: full_post[key] for key in ('title', 'content')}]
+
+
 async def test_create_needs_existing_account(service_client, auth):
     headers = auth('user', 'deleted', create=False)
 
