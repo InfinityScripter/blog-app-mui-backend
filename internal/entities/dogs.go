@@ -40,7 +40,8 @@ type DogsSlot struct {
 	UpdatedAt time.Time `db:"updated_at"`
 }
 
-// DogsClient is a person who books lessons. One phone number is one client.
+// DogsClient is a person who books lessons. One person may be several clients, even with one phone number:
+// a booking joins an existing client only when it has both the access token and the phone of this client.
 type DogsClient struct {
 	ID    string  `db:"id"`
 	Name  string  `db:"name"`
@@ -78,10 +79,12 @@ type DogsBooking struct {
 type NewDogsBooking struct {
 	Name  string
 	Phone string
-	// PhoneNormalized finds the client when the number is written in another way.
+	// PhoneNormalized is the same for all ways to write one number.
 	PhoneNormalized string
-	// AccessToken is for a new client. A known client keeps the old one.
+	// AccessToken is what the browser of the visitor remembers from an earlier booking. It may be empty or unknown.
 	AccessToken string
+	// NewAccessToken is for a new client. A known client keeps the old one.
+	NewAccessToken string
 	// Email is nil when the visitor did not leave it.
 	Email     *string
 	Dog       string

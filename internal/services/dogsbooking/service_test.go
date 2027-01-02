@@ -55,7 +55,6 @@ func TestCreateBookingNormalizesPhone(t *testing.T) {
 			repository.EXPECT().CreateBooking(gomock.Any(), gomock.Any()).
 				DoAndReturn(func(_ context.Context, booking entities.NewDogsBooking) (entities.DogsBooking, error) {
 					assert.Equal(t, want, booking.PhoneNormalized)
-					assert.Len(t, booking.AccessToken, 43)
 
 					return created, nil
 				})
@@ -66,6 +65,24 @@ func TestCreateBookingNormalizesPhone(t *testing.T) {
 			require.NoError(t, err)
 		})
 	}
+}
+
+// A new client never gets the token that the visitor has sent.
+func TestCreateBookingPreparesNewToken(t *testing.T) {
+	service, repository, notifier := newService(t)
+
+	repository.EXPECT().CreateBooking(gomock.Any(), gomock.Any()).
+		DoAndReturn(func(_ context.Context, booking entities.NewDogsBooking) (entities.DogsBooking, error) {
+			assert.Equal(t, accessToken, booking.AccessToken)
+			assert.Len(t, booking.NewAccessToken, 43)
+
+			return entities.DogsBooking{}, nil
+		})
+	notifier.EXPECT().BookingCreated(gomock.Any(), gomock.Any())
+
+	_, err := service.CreateBooking(t.Context(), entities.NewDogsBooking{Phone: "+79001112233", AccessToken: accessToken})
+
+	require.NoError(t, err)
 }
 
 func TestCreateBookingFailsWithoutNotification(t *testing.T) {

@@ -238,22 +238,53 @@ async def test_book_with_required_fields_only(service_client):
     assert request['client']['email'] is None
 
 
+# The site keeps the token of a client in the browser and sends it with the next booking.
 @filled
-async def test_same_phone_is_same_client(service_client, dogs):
-    response = await service_client.post(
-        '/api/dogs/booking/requests', json=booking_form(name='Анна Петровна', phone='+7(900)1112233')
-    )
+async def test_booking_with_token_continues_history(service_client, dogs):
+    for changes in (
+        {'slotId': 'free', 'email': 'new@example.com', 'accessToken': ANNA},
+        {'slotId': 'returned', 'name': 'Анна Петровна', 'phone': '+7(900)1112233', 'accessToken': f' {ANNA} '},
+    ):
+        response = await service_client.post('/api/dogs/booking/requests', json=booking_form(**changes))
+        assert response.status == 201
 
-    assert response.status == 201
     # A booking without an e-mail keeps the saved one.
     assert response.json()['data']['request']['client'] == {
         'id': 'anna',
         'name': 'Анна Петровна',
         'phone': '+7(900)1112233',
-        'email': 'anna@example.com',
+        'email': 'new@example.com',
         'accessToken': ANNA,
     }
     assert dogs('SELECT COUNT(*) AS count FROM dogs_clients') == [{'count': 2}]
+    assert dogs("SELECT COUNT(*) AS count FROM dogs_booking_requests WHERE client_id = 'anna'") == [{'count': 4}]
+
+
+@filled
+@pytest.mark.go_only('the field accessToken is new')
+@pytest.mark.parametrize('changes', [
+    {},
+    {'accessToken': ''},
+    {'accessToken': 'short'},
+    {'accessToken': 'unknown-token-0123456789'},
+    # A shared computer: the token is from one person, the phone from another.
+    {'accessToken': PETR},
+    {'accessToken': ANNA, 'phone': '+7 900 333-44-55'},
+], ids=str)
+async def test_booking_gets_its_own_client(service_client, dogs, changes):
+    others = dogs('SELECT * FROM dogs_clients ORDER BY id')
+
+    response = await service_client.post(
+        '/api/dogs/booking/requests', json=booking_form(name='Мария', email='maria@example.com', **changes)
+    )
+
+    assert response.status == 201
+    request = response.json()['data']['request']
+    assert (request['client']['name'], request['client']['email']) == ('Мария', 'maria@example.com')
+    assert re.fullmatch(r'[\w-]{43}', request['client']['accessToken'])
+    portal = await service_client.get(f'/api/dogs/booking/client/{request["client"]["accessToken"]}')
+    assert portal.json()['data']['requests'] == [request]
+    assert dogs('SELECT * FROM dogs_clients WHERE id <> %s ORDER BY id', request['client']['id']) == others
 
 
 @filled
@@ -663,13 +694,30 @@ async def test_bot_links_client(say, telegram, dogs):
         }
     assert dogs(query) == [{'id': 'anna', 'telegram_user_id': '501'}, {'id': 'petr', 'telegram_user_id': '700'}]
 
-    # One person with two phones: the last link wins.
+    # A client belongs to the account that was linked last.
     await say(f'/start {PETR}', chat_id=501, sender_id=501)
-    assert dogs(query) == [{'id': 'anna', 'telegram_user_id': None}, {'id': 'petr', 'telegram_user_id': '501'}]
+    both = [{'id': 'anna', 'telegram_user_id': '501'}, {'id': 'petr', 'telegram_user_id': '501'}]
+    assert dogs(query) == both
 
     # A broken link does not unlink anybody.
     await say('/start broken-token', chat_id=501, sender_id=501)
-    assert dogs(query) == [{'id': 'anna', 'telegram_user_id': None}, {'id': 'petr', 'telegram_user_id': '501'}]
+    assert dogs(query) == both
+
+
+# A person who books from a phone and from a computer is two clients.
+@filled
+@pytest.mark.go_only('the address of Telegram was hard-coded')
+async def test_one_telegram_follows_several_clients(service_client, say, telegram, dogs_auth, wait_for):
+    await say(f'/start {PETR}', chat_id=501, sender_id=501)
+    telegram.clear()
+
+    await say('/my', chat_id=501, sender_id=501)
+    assert telegram.pop()['text'] == f'Ваши заявки: https://teacher.dog/booking/client/{PETR}'
+
+    await service_client.patch('/api/dogs/admin/bookings/active', json={'status': 'confirmed'}, headers=dogs_auth)
+    assert await wait_for(lambda: telegram)
+    assert telegram[0]['chat_id'] == '501'
+    assert telegram[0]['text'].endswith(f'Все ваши заявки: https://teacher.dog/booking/client/{ANNA}')
 
 
 @filled

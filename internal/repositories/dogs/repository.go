@@ -25,7 +25,8 @@ type Repository interface {
 	GetBooking(ctx context.Context, id string) (entities.DogsBooking, error)
 	GetBookings(ctx context.Context) ([]entities.DogsBooking, error)
 	GetClientBookings(ctx context.Context, clientID string) ([]entities.DogsBooking, error)
-	// CreateBooking saves the client and the booking together. It returns repositories.ErrNotFound when the slot
+	// CreateBooking saves the client and the booking together. The booking joins an existing client when both the token
+	// and the phone are theirs, otherwise it gets a new client. CreateBooking returns repositories.ErrNotFound when the slot
 	// is hidden or in the past, and repositories.ErrDuplicate when somebody else has the slot.
 	CreateBooking(ctx context.Context, booking entities.NewDogsBooking) (entities.DogsBooking, error)
 	// UpdateBookingStatus returns the booking as this very change has left it: a parallel change does not show through.
@@ -40,8 +41,9 @@ type Repository interface {
 	ClaimReminders(ctx context.Context, period entities.DogsPeriod) ([]entities.DogsBooking, error)
 
 	GetClientByToken(ctx context.Context, accessToken string) (entities.DogsClient, error)
+	// GetClientByTelegramID returns the client that was linked or booked last when the account has several of them.
 	GetClientByTelegramID(ctx context.Context, telegramUserID string) (entities.DogsClient, error)
-	// LinkTelegram moves the Telegram account to the client with this token.
+	// LinkTelegram links the account to the client with this token. Other clients of the account stay linked.
 	LinkTelegram(ctx context.Context, accessToken, telegramUserID string) (entities.DogsClient, error)
 
 	// SaveSubscription replaces the owner and the keys when the browser is already known.

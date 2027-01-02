@@ -1,3 +1,4 @@
+-- One account may be linked to several clients, the one that was linked or booked last comes first.
 SELECT
     id,
     name,
@@ -9,3 +10,5 @@ SELECT
     updated_at
 FROM dogs_clients
 WHERE telegram_user_id = @telegram_user_id
+ORDER BY updated_at DESC
+LIMIT 1

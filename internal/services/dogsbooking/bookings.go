@@ -36,7 +36,7 @@ func (s *service) CreateBooking(ctx context.Context, booking entities.NewDogsBoo
 		return entities.DogsBooking{}, apperr.BadRequest("Invalid phone")
 	}
 
-	booking.AccessToken = newAccessToken()
+	booking.NewAccessToken = newAccessToken()
 
 	created, err := s.repository.CreateBooking(ctx, booking)
 	if errors.Is(err, repositories.ErrDuplicate) {
@@ -99,7 +99,7 @@ func (s *service) SendReminders(ctx context.Context) (int, error) {
 	return len(bookings), nil
 }
 
-// normalizePhone keeps the digits and the plus in front, so one number written in two ways is one client.
+// normalizePhone keeps the digits and the plus in front, so a number written in two ways is the same number.
 func normalizePhone(phone string) string {
 	digits := strings.Map(func(symbol rune) rune {
 		if symbol < '0' || symbol > '9' {

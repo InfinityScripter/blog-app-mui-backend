@@ -77,7 +77,7 @@ func (s *service) link(ctx context.Context, message Message, accessToken string)
 	}
 
 	client, err := s.repository.LinkTelegram(ctx, accessToken, message.sender())
-	if errors.Is(err, repositories.ErrNotFound) || errors.Is(err, repositories.ErrDuplicate) {
+	if errors.Is(err, repositories.ErrNotFound) {
 		return s.reply(ctx, message, dogsmessages.BotLinkFailed, s.messages.BotMenu("")...)
 	}
 

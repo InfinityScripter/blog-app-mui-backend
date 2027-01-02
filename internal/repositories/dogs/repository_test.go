@@ -35,12 +35,13 @@ func addSlots(t *testing.T, repository dogs.Repository, startsIn ...time.Duratio
 	return slots
 }
 
-func newBooking(slotID, phone, accessToken string) entities.NewDogsBooking {
+// newBooking returns a booking of a visitor without a token. A new client gets newAccessToken.
+func newBooking(slotID, phone, newAccessToken string) entities.NewDogsBooking {
 	return entities.NewDogsBooking{
 		Name:            "Анна",
 		Phone:           phone,
 		PhoneNormalized: phone,
-		AccessToken:     accessToken,
+		NewAccessToken:  newAccessToken,
 		ServiceID:       "training",
 		SlotID:          slotID,
 		Source:          entities.DogsBookingFromSite,
@@ -65,6 +66,46 @@ func TestRefusedBookingLeavesNoClient(t *testing.T) {
 		_, err = repository.GetClientByToken(t.Context(), token)
 		require.ErrorIs(t, err, repositories.ErrNotFound)
 	}
+}
+
+func TestBookingJoinsClientWithTokenAndPhone(t *testing.T) {
+	repository := dogs.New(postgrestest.New(t, postgrestest.Dogs))
+	slots := addSlots(t, repository, time.Hour, 2*time.Hour, 3*time.Hour)
+
+	first, err := repository.CreateBooking(t.Context(), newBooking(slots[0].ID, "+71", "anna"))
+	require.NoError(t, err)
+
+	next := newBooking(slots[1].ID, "+71", "unused")
+	next.AccessToken, next.Name, next.Phone, next.Email = "anna", "Анна Петровна", "+7 1", new("anna@example.com")
+
+	second, err := repository.CreateBooking(t.Context(), next)
+	require.NoError(t, err)
+	assert.Equal(t, first.ClientID, second.ClientID)
+	assert.Equal(t, "anna", second.ClientAccessToken)
+	assert.Equal(t, "Анна Петровна", second.ClientName)
+	assert.Equal(t, "+7 1", second.ClientPhone)
+	assert.Equal(t, new("anna@example.com"), second.ClientEmail)
+
+	// The slot is taken, so the contacts of the client stay too.
+	refused := next
+	refused.Name, refused.Email = "Мария", new("maria@example.com")
+
+	_, err = repository.CreateBooking(t.Context(), refused)
+	require.ErrorIs(t, err, repositories.ErrDuplicate)
+
+	client, err := repository.GetClientByToken(t.Context(), "anna")
+	require.NoError(t, err)
+	assert.Equal(t, "Анна Петровна", client.Name)
+	assert.Equal(t, new("anna@example.com"), client.Email)
+
+	// Somebody else books from the same browser.
+	other := newBooking(slots[2].ID, "+72", "maria")
+	other.AccessToken = "anna"
+
+	third, err := repository.CreateBooking(t.Context(), other)
+	require.NoError(t, err)
+	assert.NotEqual(t, first.ClientID, third.ClientID)
+	assert.Equal(t, "maria", third.ClientAccessToken)
 }
 
 func TestChangeReturnsItsOwnResult(t *testing.T) {
@@ -116,7 +157,7 @@ func TestParallelClaimsShareReminders(t *testing.T) {
 	repository := dogs.New(postgrestest.New(t, postgrestest.Dogs))
 
 	for _, slot := range addSlots(t, repository, time.Hour, 2*time.Hour, 3*time.Hour) {
-		booking, err := repository.CreateBooking(t.Context(), newBooking(slot.ID, "+71", "token"))
+		booking, err := repository.CreateBooking(t.Context(), newBooking(slot.ID, "+71", slot.ID))
 		require.NoError(t, err)
 
 		_, err = repository.UpdateBookingStatus(t.Context(), booking.ID, entities.DogsBookingConfirmed)
@@ -143,12 +184,12 @@ func TestParallelClaimsShareReminders(t *testing.T) {
 	assert.EqualValues(t, 3, claimed.Load())
 }
 
-func TestLinkTelegramMovesOrKeeps(t *testing.T) {
+func TestTelegramOpensClientThatWasUsedLast(t *testing.T) {
 	repository := dogs.New(postgrestest.New(t, postgrestest.Dogs))
-	slots := addSlots(t, repository, time.Hour, 2*time.Hour)
+	slots := addSlots(t, repository, time.Hour, 2*time.Hour, 3*time.Hour)
 
-	for index, token := range []string{"anna", "petr"} {
-		_, err := repository.CreateBooking(t.Context(), newBooking(slots[index].ID, "+7"+token, token))
+	for index, token := range []string{"laptop", "mobile"} {
+		_, err := repository.CreateBooking(t.Context(), newBooking(slots[index].ID, "+71", token))
 		require.NoError(t, err)
 	}
 
@@ -157,18 +198,24 @@ func TestLinkTelegramMovesOrKeeps(t *testing.T) {
 
 		return err
 	}
-	owner := func() string {
+	opened := func() string {
 		client, err := repository.GetClientByTelegramID(t.Context(), "501")
 		require.NoError(t, err)
 
 		return client.AccessToken
 	}
 
-	require.NoError(t, link("anna"))
-	require.NoError(t, link("petr"))
-	assert.Equal(t, "petr", owner())
+	require.NoError(t, link("mobile"))
+	require.NoError(t, link("laptop"))
+	assert.Equal(t, "laptop", opened())
 
-	// The unlink is undone when the new client does not exist.
 	require.ErrorIs(t, link("missing"), repositories.ErrNotFound)
-	assert.Equal(t, "petr", owner())
+	assert.Equal(t, "laptop", opened())
+
+	booking := newBooking(slots[2].ID, "+71", "unused")
+	booking.AccessToken = "mobile"
+
+	_, err := repository.CreateBooking(t.Context(), booking)
+	require.NoError(t, err)
+	assert.Equal(t, "mobile", opened())
 }

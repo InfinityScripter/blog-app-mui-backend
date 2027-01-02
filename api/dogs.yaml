@@ -51,6 +51,9 @@ paths:
     post:
       operationId: DogsBookingRequestsPost
       summary: Book a slot.
+      description: >-
+        A booking with the access token and the phone of an existing client joins this client and updates the name and
+        the contacts. Any other booking gets a new client with a new token.
       tags: [dogs]
       x-middlewares:
         auth: none
@@ -743,6 +746,9 @@ components:
         comment:
           type: string
           maxLength: 1000
+        accessToken:
+          description: The token of the client from an earlier answer. An unknown one is not a failure, browsers keep old tokens forever.
+          type: string
         serviceId:
           type: string
           pattern: '\S'

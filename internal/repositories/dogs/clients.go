@@ -16,8 +16,6 @@ var (
 	getClientByTokenQuery string
 	//go:embed queries/get_client_by_telegram_id.sql
 	getClientByTelegramIDQuery string
-	//go:embed queries/unlink_telegram.sql
-	unlinkTelegramQuery string
 	//go:embed queries/link_telegram.sql
 	linkTelegramQuery string
 )
@@ -46,21 +44,12 @@ func (r *repository) GetClientByTelegramID(ctx context.Context, telegramUserID s
 }
 
 func (r *repository) LinkTelegram(ctx context.Context, accessToken, telegramUserID string) (entities.DogsClient, error) {
-	var client entities.DogsClient
-
-	// Without the transaction a failed link would leave the previous client without Telegram.
-	err := r.db.DoInTransaction(ctx, func(ctx context.Context) error {
-		args := pgx.NamedArgs{"access_token": accessToken, "telegram_user_id": telegramUserID}
-
-		_, err := postgres.Exec(ctx, r.db, unlinkTelegramQuery, args)
-		if err != nil {
-			return err
-		}
-
-		client, err = postgres.Get[entities.DogsClient](ctx, r.db, linkTelegramQuery, args)
-
-		return err
-	})
+	client, err := postgres.Get[entities.DogsClient](
+		ctx,
+		r.db,
+		linkTelegramQuery,
+		pgx.NamedArgs{"access_token": accessToken, "telegram_user_id": telegramUserID},
+	)
 	if err != nil {
 		return entities.DogsClient{}, fmt.Errorf("dogs repository: link telegram: %w", err)
 	}

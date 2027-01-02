@@ -3,6 +3,7 @@ package dogs
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -20,8 +21,10 @@ var (
 	getBookingsQuery string
 	//go:embed queries/get_client_bookings.sql
 	getClientBookingsQuery string
-	//go:embed queries/save_client.sql
-	saveClientQuery string
+	//go:embed queries/update_client.sql
+	updateClientQuery string
+	//go:embed queries/create_client.sql
+	createClientQuery string
 	//go:embed queries/create_booking.sql
 	createBookingQuery string
 	//go:embed queries/update_booking_status.sql
@@ -65,14 +68,7 @@ func (r *repository) CreateBooking(ctx context.Context, booking entities.NewDogs
 	var created entities.DogsBooking
 
 	err := r.db.DoInTransaction(ctx, func(ctx context.Context) error {
-		clientID, err := postgres.Value[string](ctx, r.db, saveClientQuery, pgx.NamedArgs{
-			"id":               uuid.NewString(),
-			"name":             booking.Name,
-			"phone":            booking.Phone,
-			"phone_normalized": booking.PhoneNormalized,
-			"email":            booking.Email,
-			"access_token":     booking.AccessToken,
-		})
+		clientID, err := r.saveClient(ctx, booking)
 		if err != nil {
 			return err
 		}
@@ -107,6 +103,26 @@ func (r *repository) CreateBooking(ctx context.Context, booking entities.NewDogs
 	}
 
 	return created, nil
+}
+
+// saveClient updates the client with this token and this phone, or adds a new one, and returns the id.
+func (r *repository) saveClient(ctx context.Context, booking entities.NewDogsBooking) (string, error) {
+	args := pgx.NamedArgs{
+		"id":               uuid.NewString(),
+		"name":             booking.Name,
+		"phone":            booking.Phone,
+		"phone_normalized": booking.PhoneNormalized,
+		"email":            booking.Email,
+		"access_token":     booking.AccessToken,
+		"new_access_token": booking.NewAccessToken,
+	}
+
+	id, err := postgres.Value[string](ctx, r.db, updateClientQuery, args)
+	if errors.Is(err, repositories.ErrNotFound) {
+		return postgres.Value[string](ctx, r.db, createClientQuery, args)
+	}
+
+	return id, err
 }
 
 func (r *repository) UpdateBookingStatus(

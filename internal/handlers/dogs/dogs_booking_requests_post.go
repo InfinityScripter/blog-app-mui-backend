@@ -44,6 +44,7 @@ func newBooking(body api.CreateBookingRequest) entities.NewDogsBooking {
 		Phone:          strings.TrimSpace(body.Phone),
 		Dog:            strings.TrimSpace(utils.Value(body.Dog)),
 		Comment:        strings.TrimSpace(utils.Value(body.Comment)),
+		AccessToken:    strings.TrimSpace(utils.Value(body.AccessToken)),
 		ServiceID:      strings.TrimSpace(body.ServiceId),
 		SlotID:         strings.TrimSpace(body.SlotId),
 		Source:         entities.DogsBookingFromSite,
