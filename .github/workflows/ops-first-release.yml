@@ -1,0 +1,47 @@
+name: First release, the server side
+
+# A temporary branch: it finishes the steps of docs/deploy.md on the server. The log is public, so no value of a setting is printed.
+on:
+  push:
+    branches: [ops/first-release]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-first-release
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up SSH
+        env:
+          VDS_HOST: ${{ secrets.VDS_HOST }}
+          VDS_PORT: ${{ secrets.VDS_PORT }}
+          VDS_USER: ${{ secrets.VDS_USER }}
+          VDS_SSH_PRIVATE_KEY: ${{ secrets.VDS_SSH_PRIVATE_KEY || secrets.VDS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          tr -d '\r' <<< "$VDS_SSH_PRIVATE_KEY" > ~/.ssh/vds
+          cat > ~/.ssh/config << EOF
+          Host vds
+            HostName $VDS_HOST
+            Port $VDS_PORT
+            User $VDS_USER
+            IdentityFile ~/.ssh/vds
+            BatchMode yes
+            StrictHostKeyChecking accept-new
+            ServerAliveInterval 15
+          EOF
+
+      - name: Run the script on the server
+        run: tar -C ops -cz . | ssh vds 'd=$(mktemp -d) && tar -C "$d" -xz && bash "$d/run.sh"; code=$?; rm -r "$d"; exit $code'
