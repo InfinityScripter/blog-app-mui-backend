@@ -121,6 +121,7 @@ type Dogs struct {
 	SiteURL               string `yaml:"site_url"`
 	Timezone              string `yaml:"timezone"`
 	RemindersSecret       string `yaml:"reminders_secret"`
+	RemindersEnabled      bool   `yaml:"reminders_enabled"`
 	ContactText           string `yaml:"contact_text"`
 	ContactPhone          string `yaml:"contact_phone"`
 	ContactAddress        string `yaml:"contact_address"`

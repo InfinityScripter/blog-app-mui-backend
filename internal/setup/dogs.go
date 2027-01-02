@@ -49,19 +49,21 @@ func (c *container) registerDogs() error {
 	booking := dogsbooking.New(repository, notifier)
 	bot := dogsbot.New(repository, messages, telegramClient, c.logger)
 
-	c.workers.Add(workers.Job{
-		Name:     "dogs reminders",
-		Delay:    remindersDelay,
-		Interval: remindersInterval,
-		Run: func(ctx context.Context) error {
-			sent, err := booking.SendReminders(ctx)
-			if sent > 0 {
-				c.logger.Info("Reminders about dog training are sent", zap.Int("count", sent))
-			}
+	if options.RemindersEnabled {
+		c.workers.Add(workers.Job{
+			Name:     "dogs reminders",
+			Delay:    remindersDelay,
+			Interval: remindersInterval,
+			Run: func(ctx context.Context) error {
+				sent, err := booking.SendReminders(ctx)
+				if sent > 0 {
+					c.logger.Info("Reminders about dog training are sent", zap.Int("count", sent))
+				}
 
-			return err
-		},
-	})
+				return err
+			},
+		})
+	}
 
 	return c.mount(api.Handlers{
 		DogsSettingsPublicGetHandler:             dogs.NewDogsSettingsPublicGetHandler(c.settingsService),

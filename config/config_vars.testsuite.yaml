@@ -6,3 +6,6 @@ http_server:
   write_timeout: 4s
 # Tests clear the tables behind the back of the service.
 flags_cache_ttl: 0s
+dogs:
+  # Tests ask for reminders themselves. The job of the service could send them a moment earlier.
+  reminders_enabled: false

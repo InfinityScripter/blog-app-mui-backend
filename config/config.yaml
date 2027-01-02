@@ -104,6 +104,8 @@ dogs:
   site_url: ${DOGS_SITE_URL:-https://dogs-teacher.vercel.app}
   timezone: ${DOGS_TIMEZONE:-Asia/Yekaterinburg}
   reminders_secret: ${DOGS_REMINDERS_SECRET:-}
+  # The service itself sends reminders about lessons every quarter of an hour.
+  reminders_enabled: true
   contact_text: ${DOGS_CONTACT_TEXT:-}
   contact_phone: ${DOGS_CONTACT_PHONE:-}
   contact_address: ${DOGS_CONTACT_ADDRESS:-}

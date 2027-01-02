@@ -49,12 +49,17 @@ keep_alive() {
   trap 'kill "$child"; wait "$child" || true; exit' TERM
 
   while true; do
-    env -i --chdir="$folder" PATH="$PATH" FAKE_PORT="$FAKE_PORT" "${environment[@]}" "${program[@]}" > >(write "$name") 2>&1 &
+    exec {log}> >(write "$name")
+    writer=$!
+    env -i --chdir="$folder" PATH="$PATH" FAKE_PORT="$FAKE_PORT" "${environment[@]}" "${program[@]}" >&"$log" 2>&1 {log}>&- &
     child=$!
+    exec {log}>&-
     echo "$child" > main_pid
     wait "$child" || true
-    echo 0 > main_pid
+    # The journal is complete before anybody can learn that the program has ended.
+    wait "$writer" || true
     echo 'Main process exited' | write systemd
+    echo 0 > main_pid
     [ "$restart" = always ] || break
     sleep 0.5
   done

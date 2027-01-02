@@ -57,7 +57,7 @@ systemctl cat blog-backend
 grep -rn 7272 /etc/nginx/
 uname -m
 df -h /opt
-sudo -u postgres psql blog_app -c 'SELECT id, title FROM posts WHERE char_length(title) > 300 OR char_length(description) > 1000 OR char_length(content) > 50000'
+sudo -u postgres psql blog_app -c 'SELECT id, title FROM posts WHERE char_length(title) > 300 OR greatest(char_length(description), char_length(meta_title), char_length(meta_description)) > 1000 OR char_length(content) > 50000'
 ```
 
 - В описании службы могут быть строки `Environment=` или `EnvironmentFile=` с другим файлом. Новая версия читает только
@@ -215,6 +215,9 @@ curl -s --retry 10 --retry-delay 1 --retry-connrefused 'http://127.0.0.1:7272/ap
 
 Node запускается пару секунд, поэтому `curl` пробует несколько раз. Данные не потеряются: Node работает с теми же
 таблицами, новые просто не замечает, и новые миграции ему не мешают. Люди останутся в своих сессиях.
+
+На время возврата выключи запись на teacher.dog: в её панели, `/admin`, сними «Онлайн-запись на занятия». Node ищет
+клиента только по телефону. Если у одного телефона уже несколько личных страниц, новая заявка попадёт на любую из них.
 
 Верни файл настроек, который был до перехода. Его прочитает следующая сборка Node, а кавычки и `$` он понимает не так, как
 systemd:
