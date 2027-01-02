@@ -1,0 +1,164 @@
+openapi: 3.0.3
+info:
+  title: Settings
+  description: Feature flags that an admin switches without a release.
+  version: 1.0.0
+paths:
+  /api/settings/public:
+    get:
+      operationId: SettingsPublicGet
+      summary: Flags that the public site reads before it shows forms with personal data.
+      tags: [settings]
+      x-middlewares:
+        auth: none
+      responses:
+        '200':
+          description: Public flags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicSettingsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/settings:
+    get:
+      operationId: AdminSettingsGet
+      summary: All flags for the admin page and for the news bot.
+      tags: [settings]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: All flags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/settings/pd-collection:
+    post:
+      operationId: AdminSettingsPdCollectionPost
+      summary: Switch the collection of personal data on or off.
+      tags: [settings]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PdCollectionRequest'
+      responses:
+        '200':
+          description: The new state of the flag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedSettingsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/settings/auto-publish:
+    post:
+      operationId: AdminSettingsAutoPublishPost
+      summary: Switch one of the auto-publish flags of the news bot.
+      tags: [settings]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AutoPublishRequest'
+      responses:
+        '200':
+          description: The new state of the flag.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangedSettingsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    PublicSettings:
+      type: object
+      required: [pdCollection]
+      properties:
+        pdCollection:
+          type: boolean
+    PublicSettingsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/PublicSettings'
+    Flags:
+      type: object
+      required:
+        - pdCollection
+        - dogsBooking
+        - autoPublishReleases
+        - autoPublishNews
+        - autoPublishTimeline
+        - autoPublishChannels
+      properties:
+        pdCollection:
+          type: boolean
+        dogsBooking:
+          type: boolean
+        autoPublishReleases:
+          type: boolean
+        autoPublishNews:
+          type: boolean
+        autoPublishTimeline:
+          type: boolean
+        autoPublishChannels:
+          type: boolean
+    Settings:
+      type: object
+      required: [flags]
+      properties:
+        flags:
+          $ref: '#/components/schemas/Flags'
+    SettingsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/Settings'
+    PdCollectionRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+    AutoPublishKey:
+      type: string
+      enum: [autoPublishReleases, autoPublishNews, autoPublishTimeline, autoPublishChannels]
+    AutoPublishRequest:
+      type: object
+      required: [key, enabled]
+      properties:
+        key:
+          $ref: '#/components/schemas/AutoPublishKey'
+        enabled:
+          type: boolean
+    ChangedSettingsResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          description: The changed flag and its new value.
+          type: object
+          additionalProperties:
+            type: boolean

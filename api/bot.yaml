@@ -1,0 +1,282 @@
+openapi: 3.0.3
+info:
+  title: News bot
+  description: Control of the news bot from the admin page. The API passes every call to the control server of the bot.
+  version: 1.0.0
+paths:
+  /api/admin/bot/status:
+    get:
+      operationId: AdminBotStatusGet
+      summary: What the bot uses now. A bot that does not answer is a successful answer with isAlive false.
+      tags: [bot]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: State of the bot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotStatusResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/bot/providers:
+    get:
+      operationId: AdminBotProvidersGet
+      summary: Providers of language models that the bot can use.
+      tags: [bot]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: All providers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotProvidersResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/bot/models:
+    get:
+      operationId: AdminBotModelsGet
+      summary: Models of one provider.
+      tags: [bot]
+      x-middlewares:
+        auth: admin
+      parameters:
+        - name: provider
+          in: query
+          description: Name of the provider. A request without it is a 400.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Models of the provider.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotModelsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/bot/models-health:
+    get:
+      operationId: AdminBotModelsHealthGet
+      summary: The bot asks every model and reports which of them answer.
+      tags: [bot]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: Result of the check.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotModelsHealthResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/bot/model:
+    post:
+      operationId: AdminBotModelPost
+      summary: Switch the bot to another model.
+      tags: [bot]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotModelRequest'
+      responses:
+        '200':
+          description: The bot uses the new model.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotModelResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/admin/bot/mock:
+    post:
+      operationId: AdminBotMockPost
+      summary: Switch the fake model on or off. With it the bot works without paid requests.
+      tags: [bot]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BotMockRequest'
+      responses:
+        '200':
+          description: The new state of the fake model.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BotMockResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    BotStatus:
+      description: Only isAlive is always present. The rest is what the bot told about itself.
+      type: object
+      required: [isAlive]
+      properties:
+        isAlive:
+          type: boolean
+        provider:
+          type: string
+        model:
+          type: string
+        isMockEnabled:
+          type: boolean
+    BotStatusResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/BotStatus'
+    BotProvider:
+      type: object
+      required: [name, label, hasKey]
+      properties:
+        name:
+          type: string
+        label:
+          type: string
+        hasKey:
+          description: The bot has a key for this provider.
+          type: boolean
+    BotProviders:
+      type: object
+      required: [providers]
+      properties:
+        providers:
+          type: array
+          items:
+            $ref: '#/components/schemas/BotProvider'
+    BotProvidersResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/BotProviders'
+    BotModel:
+      type: object
+      required: [id, tier]
+      properties:
+        id:
+          type: string
+        tier:
+          type: string
+          enum: [free, paid]
+        note:
+          type: string
+    BotModels:
+      type: object
+      required: [provider, models]
+      properties:
+        provider:
+          type: string
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/BotModel'
+    BotModelsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/BotModels'
+    BotModelCheck:
+      type: object
+      required: [provider, label, model, ok, ms]
+      properties:
+        provider:
+          type: string
+        label:
+          type: string
+        model:
+          type: string
+        ok:
+          type: boolean
+        ms:
+          description: How long the model answered, in milliseconds.
+          type: number
+          format: double
+        error:
+          type: string
+    BotModelsHealth:
+      type: object
+      required: [healthy, checks]
+      properties:
+        healthy:
+          type: boolean
+        checks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BotModelCheck'
+    BotModelsHealthResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/BotModelsHealth'
+    BotModelRequest:
+      description: Both fields are needed. The handler checks them to answer with one text for both.
+      type: object
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+    BotModelResult:
+      type: object
+      required: [validation]
+      properties:
+        validation:
+          description: How the bot checked the model, for example pinged.
+          type: string
+    BotModelResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BotModelResult'
+    BotMockRequest:
+      type: object
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+    BotMockResult:
+      type: object
+      required: [isMockEnabled]
+      properties:
+        isMockEnabled:
+          type: boolean
+    BotMockResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/BotMockResult'

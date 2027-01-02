@@ -1,0 +1,226 @@
+openapi: 3.0.3
+info:
+  title: Changelog
+  description: Releases of language models. The news bot adds them, the site shows them.
+  version: 1.0.0
+paths:
+  /api/changelog/list:
+    get:
+      operationId: ChangelogListGet
+      summary: One page of releases, the newest first.
+      tags: [changelog]
+      x-middlewares:
+        auth: none
+        # The server of the site reads this for all visitors and robots from one address.
+        rate-limit: {name: changelog.list, requests: 600, window: 1m}
+      parameters:
+        - name: vendor
+          in: query
+          schema:
+            type: string
+        - name: limit
+          description: A whole number, 50 by default, 100 at most.
+          in: query
+          schema:
+            type: string
+        - name: offset
+          description: A whole number, 0 by default.
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: A page of releases and the number of all releases for the filter.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleasesResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/changelog/new:
+    post:
+      operationId: ChangelogNewPost
+      summary: Add a release.
+      tags: [changelog]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReleaseRequest'
+      responses:
+        '201':
+          description: The new release.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/changelog/{slug}:
+    get:
+      operationId: ChangelogSlugGet
+      summary: One release.
+      tags: [changelog]
+      x-middlewares:
+        auth: none
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The release.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReleaseResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    Release:
+      type: object
+      required:
+        - id
+        - slug
+        - vendor
+        - model
+        - version
+        - releasedAt
+        - contextTokens
+        - priceIn
+        - priceOut
+        - changes
+        - verdict
+        - sourceUrl
+        - sourceName
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+        slug:
+          type: string
+        vendor:
+          type: string
+        model:
+          type: string
+        version:
+          type: string
+        releasedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        contextTokens:
+          type: integer
+          nullable: true
+        priceIn:
+          description: US dollars for a million input tokens.
+          type: number
+          format: double
+          nullable: true
+        priceOut:
+          description: US dollars for a million output tokens.
+          type: number
+          format: double
+          nullable: true
+        changes:
+          type: array
+          items:
+            type: string
+        verdict:
+          type: string
+          nullable: true
+        sourceUrl:
+          type: string
+        sourceName:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    ReleasesResponse:
+      type: object
+      required: [releases, total]
+      properties:
+        releases:
+          type: array
+          items:
+            $ref: '#/components/schemas/Release'
+        total:
+          type: integer
+    ReleaseData:
+      type: object
+      required: [release]
+      properties:
+        release:
+          $ref: '#/components/schemas/Release'
+    ReleaseResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/ReleaseData'
+    CreateReleaseRequest:
+      type: object
+      required: [vendor, model, version, releasedAt, sourceUrl]
+      properties:
+        vendor:
+          type: string
+          maxLength: 120
+          pattern: '[^\p{Z}\p{C}]'
+        model:
+          type: string
+          maxLength: 160
+          pattern: '[^\p{Z}\p{C}]'
+        version:
+          type: string
+          maxLength: 120
+          pattern: '[^\p{Z}\p{C}]'
+        releasedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        sourceUrl:
+          description: The site puts it into a link, so other schemes are refused.
+          type: string
+          maxLength: 2000
+          pattern: '^\s*[hH][tT][tT][pP][sS]?://[^\s/?#]+([/?#].*)?\s*$'
+          x-error-message: must be an http(s) URL
+        slug:
+          description: Made from the vendor, the model and the version when it is absent.
+          type: string
+          maxLength: 200
+          pattern: '[^\p{Z}\p{C}]'
+        contextTokens:
+          description: The maximum is the limit of the INTEGER column.
+          type: integer
+          # Clients may write a whole number as 1000000.0 or 1e6. encoding/json refuses to read that into an int.
+          x-go-type: float64
+          minimum: 0
+          maximum: 2147483647
+          nullable: true
+        priceIn:
+          type: number
+          format: double
+          nullable: true
+        priceOut:
+          type: number
+          format: double
+          nullable: true
+        changes:
+          type: array
+          items:
+            type: string
+        verdict:
+          type: string
+          maxLength: 2000
+          nullable: true
+        sourceName:
+          type: string
+          maxLength: 200
+          nullable: true

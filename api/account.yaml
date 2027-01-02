@@ -1,0 +1,130 @@
+openapi: 3.0.3
+info:
+  title: Account
+  description: A signed-in user changes the own account.
+  version: 1.0.0
+paths:
+  /api/user/profile:
+    patch:
+      operationId: UserProfilePatch
+      summary: Change the name.
+      tags: [account]
+      x-middlewares:
+        auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileRequest'
+      responses:
+        '200':
+          description: The account after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/user/avatar:
+    post:
+      operationId: UserAvatarPost
+      summary: Use an uploaded picture as the avatar.
+      tags: [account]
+      x-middlewares:
+        auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvatarRequest'
+      responses:
+        '200':
+          description: The account after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    delete:
+      operationId: UserAvatarDelete
+      summary: Remove the avatar.
+      tags: [account]
+      x-middlewares:
+        auth: user
+      responses:
+        '200':
+          description: The account after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/user/change-password:
+    post:
+      operationId: UserChangePasswordPost
+      summary: Change the password. The person must know the current one.
+      tags: [account]
+      x-middlewares:
+        auth: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: The password is changed.
+          content:
+            application/json:
+              schema:
+                $ref: './definitions.yaml#/components/schemas/Message'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    ProfileRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          # Any character except a space. Alone \S takes a non-breaking space for a letter.
+          pattern: '[^\s\v\x85\p{Z}]'
+          x-error-message: The name must have from 1 to 100 characters
+    AvatarRequest:
+      type: object
+      required: [avatarURL]
+      properties:
+        avatarURL:
+          description: The address that the upload of a file returned.
+          type: string
+          maxLength: 2048
+          # Any character except a space. Alone \S takes a non-breaking space for a letter.
+          pattern: '[^\s\v\x85\p{Z}]'
+          x-error-message: The address must have from 1 to 2048 characters
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+        newPassword:
+          type: string
+          minLength: 6
+    AccountResponse:
+      type: object
+      required: [success, message, user]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        user:
+          $ref: './definitions.yaml#/components/schemas/PublicUser'

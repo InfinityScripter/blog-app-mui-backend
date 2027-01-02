@@ -1,0 +1,133 @@
+# Static configuration. ${NAME} reads an environment variable, ${NAME:-text} has a default.
+# A file config_vars.<environment>.yaml overrides any key. Secrets come only from the environment.
+environment: local
+logger:
+  level: info
+  development: false
+http_server:
+  listen_address: ${HTTP_LISTEN_ADDRESS:-127.0.0.1:7272}
+  read_header_timeout: 10s
+  write_timeout: 90s
+  shutdown_timeout: 15s
+  max_body_bytes: 1048576
+  # How many proxies in front of the service append to X-Forwarded-For.
+  trusted_proxy_hops: ${TRUSTED_PROXY_HOPS:-1}
+  rate_limits_enabled: true
+  secure_cookies: false
+  cookie_domain: ${COOKIE_DOMAIN:-}
+  allowed_origins:
+    - https://aifirst.us.com
+    - https://www.aifirst.us.com
+    - https://teacher.dog
+    - https://www.teacher.dog
+    # The first address of teacher.dog, dogs.site_url below falls back to it.
+    - https://dogs-teacher.vercel.app
+  # Preview builds of our own Vercel team. A wider suffix would let any site on vercel.app read private answers.
+  allowed_origin_suffixes:
+    - -sh0nyits-projects.vercel.app
+blog_database:
+  url: ${DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/blog_app}
+  max_connections: 10
+dogs_database:
+  url: ${DOGS_DATABASE_URL:-postgresql://postgres:postgres@localhost:5432/dogs_teacher}
+  max_connections: 5
+auth:
+  jwt_secret: ${JWT_SECRET:-}
+  access_ttl: ${JWT_ACCESS_EXPIRES_IN:-15m}
+  # The old name of the variable still works.
+  refresh_ttl: ${JWT_REFRESH_EXPIRES_IN:-${JWT_EXPIRES_IN:-30d}}
+  bot_api_token: ${BOT_API_TOKEN:-}
+  owner_email: ${OWNER_EMAIL:-}
+# How long a feature flag stays in memory. A change through the API clears it at once.
+flags_cache_ttl: 10s
+flags:
+  # The first value of a flag. After an admin changes a flag, the database has the answer.
+  pdCollection: ${PD_COLLECTION_ENABLED:-false}
+  dogsBooking: ${DOGS_BOOKING_ENABLED:-false}
+  autoPublishReleases: ${AUTO_PUBLISH_RELEASES_ENABLED:-false}
+  autoPublishNews: ${AUTO_PUBLISH_NEWS_ENABLED:-false}
+  autoPublishTimeline: ${AUTO_PUBLISH_TIMELINE_ENABLED:-false}
+  autoPublishChannels: ${AUTO_PUBLISH_CHANNELS_ENABLED:-false}
+mailer:
+  # Without a user and a password letters are not sent, and sign-up answers 503.
+  host: ${SMTP_HOST:-smtp.gmail.com}
+  # 465 is encrypted from the first byte, any other port must support STARTTLS.
+  port: ${SMTP_PORT:-465}
+  user: ${EMAIL_USER:-}
+  password: ${EMAIL_PASSWORD:-}
+  # A local test server has no TLS.
+  require_tls: ${SMTP_REQUIRE_TLS:-true}
+urls:
+  frontend: ${FRONTEND_URL:-http://localhost:3033}
+# Remote services. An empty key switches the feature off. The addresses change only in tests.
+clients:
+  openrouter:
+    base_url: ${OPENROUTER_BASE_URL:-https://openrouter.ai/api/v1}
+    api_key: ${OPENROUTER_API_KEY:-}
+  deepl:
+    # For free keys. A paid key needs https://api.deepl.com.
+    base_url: ${DEEPL_BASE_URL:-https://api-free.deepl.com}
+    api_key: ${DEEPL_AUTH_KEY:-}
+  unsplash:
+    base_url: ${UNSPLASH_BASE_URL:-https://api.unsplash.com}
+    api_key: ${UNSPLASH_ACCESS_KEY:-}
+  # Without an address search works on titles in PostgreSQL.
+  opensearch:
+    base_url: ${OPENSEARCH_URL:-}
+  # The control server of the news bot.
+  bot_control:
+    base_url: ${BOT_CONTROL_URL:-}
+    api_key: ${BOT_CONTROL_TOKEN:-}
+  google_oauth:
+    authorize_url: ${GOOGLE_AUTHORIZE_URL:-https://accounts.google.com/o/oauth2/v2/auth}
+    token_url: ${GOOGLE_TOKEN_URL:-https://oauth2.googleapis.com/token}
+    profile_url: ${GOOGLE_PROFILE_URL:-https://openidconnect.googleapis.com/v1/userinfo}
+    client_id: ${GOOGLE_CLIENT_ID:-}
+    client_secret: ${GOOGLE_CLIENT_SECRET:-}
+    redirect_url: ${BACKEND_URL:-http://localhost:7272}/api/auth/google/callback
+  yandex_oauth:
+    authorize_url: ${YANDEX_AUTHORIZE_URL:-https://oauth.yandex.com/authorize}
+    token_url: ${YANDEX_TOKEN_URL:-https://oauth.yandex.com/token}
+    profile_url: ${YANDEX_PROFILE_URL:-https://login.yandex.ru/info}
+    client_id: ${YANDEX_CLIENT_ID:-}
+    client_secret: ${YANDEX_CLIENT_SECRET:-}
+    redirect_url: ${YANDEX_REDIRECT_URI:-${BACKEND_URL:-http://localhost:7272}/api/auth/yandex/callback}
+  telegram:
+    base_url: ${TELEGRAM_BASE_URL:-https://api.telegram.org}
+# The booking site teacher.dog.
+dogs:
+  admin_password: ${DOGS_ADMIN_PASSWORD:-}
+  admin_session_secret: ${DOGS_ADMIN_SESSION_SECRET:-}
+  telegram_bot_token: ${DOGS_TELEGRAM_BOT_TOKEN:-}
+  telegram_webhook_secret: ${DOGS_TELEGRAM_WEBHOOK_SECRET:-}
+  owner_telegram_id: ${DOGS_OWNER_TELEGRAM_ID:-}
+  site_url: ${DOGS_SITE_URL:-https://dogs-teacher.vercel.app}
+  timezone: ${DOGS_TIMEZONE:-Asia/Yekaterinburg}
+  reminders_secret: ${DOGS_REMINDERS_SECRET:-}
+  # The service itself sends reminders about lessons every quarter of an hour.
+  reminders_enabled: true
+  contact_text: ${DOGS_CONTACT_TEXT:-}
+  contact_phone: ${DOGS_CONTACT_PHONE:-}
+  contact_address: ${DOGS_CONTACT_ADDRESS:-}
+  contact_landmark: ${DOGS_CONTACT_LANDMARK:-}
+  contact_maps_link: ${DOGS_CONTACT_MAPS_LINK:-}
+  vapid_public_key: ${DOGS_VAPID_PUBLIC_KEY:-}
+  vapid_private_key: ${DOGS_VAPID_PRIVATE_KEY:-}
+  vapid_subject: ${DOGS_VAPID_SUBJECT:-}
+# Measurements of language models for the comparison page.
+benchmarks:
+  # The hourly job. Switched off outside production, so that developers do not load the sources.
+  refresh_enabled: false
+  measurements_url: ${BENCHMARK_MEASUREMENTS_URL:-https://slopalytics.com}
+  openai_url: ${BENCHMARK_OPENAI_URL:-https://developers.openai.com}
+  anthropic_url: ${BENCHMARK_ANTHROPIC_URL:-https://platform.claude.com}
+  google_url: ${BENCHMARK_GOOGLE_URL:-https://aistudio.google.com}
+  analysis_url: ${BENCHMARK_ANALYSIS_URL:-https://artificialanalysis.ai}
+  analysis_api_key: ${AA_API_KEY:-}
+  alert_telegram_bot_token: ${BENCHMARK_ALERT_BOT_TOKEN:-}
+  alert_telegram_chat_id: ${BENCHMARK_ALERT_CHAT_ID:-}
+# The ledger of the owner.
+finance:
+  # JSON with rules that name people: own accounts, family, small merchants. The format is in .env.example.
+  # Without it the import answers 503, {} means that there are no such rules.
+  personal_rules: ${FINANCE_PERSONAL_RULES:-}

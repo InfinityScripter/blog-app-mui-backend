@@ -1,0 +1,6 @@
+# The shared file has no paths, so only its models are generated.
+generate:
+  models: true
+  embedded-spec: true
+output-options:
+  skip-prune: true

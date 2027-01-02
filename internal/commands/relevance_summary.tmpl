@@ -1,0 +1,32 @@
+
+=== Relevance decisions — last {{.Days}} days ===
+{{- if not .Total}}
+No bot.relevance_* audit rows yet. The bot logs decisions on each cron run
+(default 09:00 Europe/Moscow). Wait for a run or trigger /fetch, then re-run.
+{{- else}}
+total decisions emitted : {{.Total}}
+  kept (LLM/fail-open)  : {{.Counts.Kept}}  ({{.Share .Counts.Kept}}%)
+  WOULD-drop (shadow)   : {{.Counts.ShadowDropped}}  ({{.Share .Counts.ShadowDropped}}%)
+  actually dropped (on) : {{.Counts.Dropped}}  ({{.Share .Counts.Dropped}}%)
+{{- if .Stages}}
+
+--- would-drop by stage ---
+{{- range .Stages}}
+  {{printf "%-10s" .Name}} {{.Decisions}}
+{{- end}}
+{{- end}}
+{{- if .Dropped}}
+
+--- would-drop sample (≤{{.Limit}}, LLM-stage first — check for false drops) ---
+{{- range .Dropped}}
+  [{{printf "%-9s" .Stage}} score={{.Score}}] {{.Title}}
+{{- if .Reason}}
+      ↳ {{.Reason}}
+{{- end}}
+{{- end}}
+{{- end}}
+
+Next: if the would-drop list looks right (no good AI/tech stories), set
+RELEVANCE_MODE=on in the bot .env.production and restart blog-newsbot.
+{{- end}}
+

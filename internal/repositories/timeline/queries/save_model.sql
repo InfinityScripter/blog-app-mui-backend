@@ -1,0 +1,62 @@
+-- xmax is 0 only in a row that this statement has inserted.
+INSERT INTO llm_timeline_models (
+  id,
+  slug,
+  vendor,
+  name,
+  release_date,
+  context_tokens,
+  params,
+  highlight,
+  description,
+  capabilities,
+  source_url,
+  wiki_url,
+  fun_fact
+)
+VALUES (
+  @id,
+  @slug,
+  @vendor,
+  @name,
+  @release_date,
+  @context_tokens,
+  @params,
+  @highlight,
+  @description,
+  @capabilities,
+  @source_url,
+  @wiki_url,
+  @fun_fact
+)
+ON CONFLICT (id) DO UPDATE SET
+  slug = EXCLUDED.slug,
+  vendor = EXCLUDED.vendor,
+  name = EXCLUDED.name,
+  release_date = EXCLUDED.release_date,
+  context_tokens = EXCLUDED.context_tokens,
+  params = EXCLUDED.params,
+  highlight = EXCLUDED.highlight,
+  description = EXCLUDED.description,
+  capabilities = EXCLUDED.capabilities,
+  source_url = EXCLUDED.source_url,
+  wiki_url = EXCLUDED.wiki_url,
+  fun_fact = EXCLUDED.fun_fact,
+  updated_at = NOW()
+RETURNING
+  id,
+  slug,
+  vendor,
+  name,
+  release_date,
+  context_tokens,
+  params,
+  highlight,
+  description,
+  capabilities,
+  source_url,
+  wiki_url,
+  fun_fact,
+  created_at,
+  updated_at,
+  xmax = 0 AS created

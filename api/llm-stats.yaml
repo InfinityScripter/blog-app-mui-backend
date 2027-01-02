@@ -1,0 +1,88 @@
+openapi: 3.0.3
+info:
+  title: LLM statistics
+  description: Use of language models by the owner. A script on his computer counts it and sends one bundle, the admin page draws it.
+  version: 1.0.0
+paths:
+  /api/admin/llm-stats/snapshot:
+    get:
+      operationId: AdminLlmStatsSnapshotGet
+      summary: The last bundle, or nulls when nobody has sent one.
+      tags: [llm-stats]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: The last bundle.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+    post:
+      operationId: AdminLlmStatsSnapshotPost
+      summary: Replace the bundle.
+      tags: [llm-stats]
+      x-middlewares:
+        auth: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Bundle'
+      responses:
+        '201':
+          description: The bundle is saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SavedSnapshotResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    Bundle:
+      description: >-
+        An object with kpis and meta.generatedAt. Only the script and the admin page know the other fields,
+        the API keeps them as they are.
+      x-go-type: json.RawMessage
+      x-go-type-import:
+        path: encoding/json
+    Snapshot:
+      type: object
+      required: [bundle, pushedAt]
+      properties:
+        bundle:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Bundle'
+        pushedAt:
+          nullable: true
+          allOf:
+            - $ref: './definitions.yaml#/components/schemas/Timestamp'
+    SnapshotResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/Snapshot'
+    SavedSnapshot:
+      type: object
+      required: [pushedAt]
+      properties:
+        pushedAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    SavedSnapshotResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/SavedSnapshot'

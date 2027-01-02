@@ -1,0 +1,73 @@
+#!/bin/bash
+# systemctl for release_test.sh. It starts the program itself and knows only what release.sh needs: daemon-reload, restart,
+# stop, and show, which prints the number of the running process.
+set -euo pipefail
+
+cd "$DEPLOY_ROOT"
+drop_in=etc/systemd/system/blog-backend.service.d/release.conf
+# A changed drop-in works only after daemon-reload, like in systemd.
+loaded=loaded.conf
+
+stop() {
+  [ -f pid ] || return 0
+  kill "$(cat pid)" 2> /dev/null || true
+  while kill -0 "$(cat pid)" 2> /dev/null; do sleep 0.05; done
+  rm pid
+}
+
+# option NAME : the last value in the drop-in.
+option() {
+  sed -n "s/^$1=//p" "$loaded" | tail -n 1
+}
+
+start() {
+  local folder=$DEPLOY_ROOT/opt/blog-app/backend name=node restart=always environment=() program
+
+  program=("$folder/app")
+
+  if [ -f "$loaded" ]; then
+    read -ra program < <(option ExecStart)
+    mapfile -t environment < "$(option EnvironmentFile)"
+    folder=$(option WorkingDirectory)
+    name=$(option SyslogIdentifier)
+    restart=$(option Restart)
+  fi
+
+  rm -f main_pid
+  # The lock of release.sh must not go to the service.
+  keep_alive 9>&- &
+  echo $! > pid
+  until [ -s main_pid ]; do sleep 0.05; done
+}
+
+# write NAME : adds lines to the journal with the time and the name of the program.
+write() {
+  while read -r line; do echo "$(date +%s) $1 $line"; done >> journal
+}
+
+keep_alive() {
+  trap 'kill "$child"; wait "$child" || true; exit' TERM
+
+  while true; do
+    exec {log}> >(write "$name")
+    writer=$!
+    env -i --chdir="$folder" PATH="$PATH" FAKE_PORT="$FAKE_PORT" "${environment[@]}" "${program[@]}" >&"$log" 2>&1 {log}>&- &
+    child=$!
+    exec {log}>&-
+    echo "$child" > main_pid
+    wait "$child" || true
+    # The journal is complete before anybody can learn that the program has ended.
+    wait "$writer" || true
+    echo 'Main process exited' | write systemd
+    echo 0 > main_pid
+    [ "$restart" = always ] || break
+    sleep 0.5
+  done
+}
+
+case $1 in
+  daemon-reload) cp "$drop_in" "$loaded" 2> /dev/null || rm -f "$loaded" ;;
+  stop) stop ;;
+  restart) stop && start ;;
+  show) cat main_pid ;;
+esac

@@ -1,0 +1,2 @@
+# 0005 needs unique slot times, docs/sql/delete-duplicate-slots.sql repairs the data.
+best_effort: [V0005]

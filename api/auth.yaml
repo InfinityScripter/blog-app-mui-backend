@@ -1,0 +1,493 @@
+openapi: 3.0.3
+info:
+  title: Auth
+  description: |
+    Registration, sign-in and sessions of blog users. A session is three cookies: a short access token, a refresh token
+    that works once, and a CSRF token that the page sends back in the header X-CSRF-Token.
+  version: 1.0.0
+paths:
+  /api/auth/sign-up:
+    post:
+      operationId: AuthSignUpPost
+      summary: Create an account and send a letter with a code.
+      description: The answer for a taken address is a success too, and its message is the same.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+        rate-limit: {name: auth.sign-up, requests: 3, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignUpRequest'
+      responses:
+        '201':
+          description: The account exists now. The field user is absent when the address was taken.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignUpResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/verify:
+    post:
+      operationId: AuthVerifyPost
+      summary: Confirm an address with the code from the letter.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        # A code has six digits. Without a limit it is easy to guess.
+        rate-limit: {name: auth.verify, requests: 10, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+      responses:
+        '200':
+          description: The address is confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: './definitions.yaml#/components/schemas/Message'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/resend-verification:
+    post:
+      operationId: AuthResendVerificationPost
+      summary: Send a new code to an address that is not confirmed.
+      description: The answer does not tell whether the account exists.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        rate-limit: {name: auth.resend-verification, requests: 3, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '200':
+          description: A text that is the same for every address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/reset-password:
+    post:
+      operationId: AuthResetPasswordPost
+      summary: Send a code that lets a person set a new password.
+      description: The answer does not tell whether the account exists.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        rate-limit: {name: auth.reset-password, requests: 5, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailRequest'
+      responses:
+        '200':
+          description: A text that is the same for every address.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/update-password:
+    post:
+      operationId: AuthUpdatePasswordPost
+      summary: Set a new password with the code from the letter. It also unlocks the account.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        # A code has six digits. Without a limit it is easy to guess.
+        rate-limit: {name: auth.update-password, requests: 10, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePasswordRequest'
+      responses:
+        '200':
+          description: The password is changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/sign-in:
+    post:
+      operationId: AuthSignInPost
+      summary: Sign in with a password and set the cookies of a session.
+      description: |
+        403 with requiresVerification means that the address is not confirmed. 428 with requiresPersonalDataConsent means
+        that the person must agree to the current text about personal data and try again.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        rate-limit: {name: auth.sign-in, requests: 5, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignInRequest'
+      responses:
+        '200':
+          description: The session is open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SignInResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/me:
+    get:
+      operationId: AuthMeGet
+      summary: The signed-in user.
+      tags: [auth]
+      x-middlewares:
+        auth: user
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/refresh:
+    post:
+      operationId: AuthRefreshPost
+      summary: Exchange the refresh cookie for a new set of cookies.
+      description: |
+        A refresh token works once. A second use means that somebody copied it, so the whole session is closed.
+        Every refusal clears the cookies.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        csrf: true
+        rate-limit: {name: auth.refresh, requests: 20, window: 1m}
+      responses:
+        '200':
+          description: The session goes on.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/sign-out:
+    post:
+      operationId: AuthSignOutPost
+      summary: Close this session and clear its cookies.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        csrf: true
+      responses:
+        '200':
+          description: The cookies are cleared, even when there was no session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/sign-out-all:
+    post:
+      operationId: AuthSignOutAllPost
+      summary: Close the sessions of the user on every device.
+      tags: [auth]
+      x-middlewares:
+        auth: user
+      responses:
+        '200':
+          description: All sessions are closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/google:
+    get:
+      operationId: AuthGoogleGet
+      summary: Send the browser to the sign-in page of Google.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+      responses:
+        '302':
+          $ref: '#/components/responses/Redirect'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/google/callback:
+    get:
+      operationId: AuthGoogleCallbackGet
+      summary: Google sends the browser back here with a code.
+      description: |
+        The browser goes to the site: to /auth/success with a session, to /auth/oauth-consent when the person must agree to
+        the text about personal data, or to the sign-in page with the query parameter oauthError.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+      parameters:
+        - $ref: '#/components/parameters/Code'
+        - $ref: '#/components/parameters/State'
+        - $ref: '#/components/parameters/Error'
+      responses:
+        '307':
+          $ref: '#/components/responses/Redirect'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/yandex:
+    get:
+      operationId: AuthYandexGet
+      summary: Send the browser to the sign-in page of Yandex.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+      responses:
+        '307':
+          $ref: '#/components/responses/Redirect'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/yandex/callback:
+    get:
+      operationId: AuthYandexCallbackGet
+      summary: Yandex sends the browser back here with a code or with an error.
+      description: The redirects are the same as after Google, but oauthError has more values.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+      parameters:
+        - $ref: '#/components/parameters/Code'
+        - $ref: '#/components/parameters/State'
+        - $ref: '#/components/parameters/Error'
+      responses:
+        '307':
+          $ref: '#/components/responses/Redirect'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/auth/oauth/consent:
+    post:
+      operationId: AuthOauthConsentPost
+      summary: Finish a sign-in through Google or Yandex after the person agreed to the text about personal data.
+      tags: [auth]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+        rate-limit: {name: auth.oauth-consent, requests: 5, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OAuthConsentRequest'
+      responses:
+        '200':
+          description: The account is ready and the session is open.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  parameters:
+    Code:
+      name: code
+      in: query
+      schema:
+        type: string
+    State:
+      name: state
+      in: query
+      schema:
+        type: string
+    Error:
+      name: error
+      in: query
+      description: The provider fills it instead of the code. access_denied means that the person refused.
+      schema:
+        type: string
+  responses:
+    Redirect:
+      description: The next page for the browser.
+      headers:
+        Location:
+          required: true
+          schema:
+            type: string
+  schemas:
+    Email:
+      description: Spaces around the address and the letter case do not matter.
+      type: string
+      # Alone \s means only ASCII spaces. Text copied from a page often has a non-breaking one.
+      pattern: '^[\s\v\x85\p{Z}]*[A-Za-z0-9_''+-]+(\.[A-Za-z0-9_''+-]+)*@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}[\s\v\x85\p{Z}]*$'
+      x-error-message: Invalid email address
+    NewPassword:
+      type: string
+      minLength: 6
+    ConfirmationCode:
+      description: Six digits from a letter. Old clients send a number.
+      x-go-type: any
+      anyOf:
+        - type: string
+          pattern: '[^\s\v\x85\p{Z}]'
+        - type: number
+      x-error-message: Must be a code from the letter
+    PersonName:
+      type: string
+      pattern: '[^\s\v\x85\p{Z}]'
+      x-error-message: Must not be empty
+    PersonalDataConsent:
+      description: The person agreed to the text about personal data.
+      type: boolean
+      enum: [true]
+      x-go-type: bool
+    PersonalDataConsentVersion:
+      description: The version of the text that the person saw.
+      type: string
+      enum: ['2026-07-22']
+      x-go-type: string
+    SignUpRequest:
+      type: object
+      required: [email, password, firstName, lastName, personalDataConsent, personalDataConsentVersion]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          $ref: '#/components/schemas/NewPassword'
+        firstName:
+          $ref: '#/components/schemas/PersonName'
+        lastName:
+          $ref: '#/components/schemas/PersonName'
+        personalDataConsent:
+          $ref: '#/components/schemas/PersonalDataConsent'
+        personalDataConsentVersion:
+          $ref: '#/components/schemas/PersonalDataConsentVersion'
+    SignUpUser:
+      type: object
+      required: [id, email, name, isEmailVerified]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        isEmailVerified:
+          type: boolean
+    SignUpResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+        user:
+          $ref: '#/components/schemas/SignUpUser'
+    VerifyRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        code:
+          $ref: '#/components/schemas/ConfirmationCode'
+    EmailRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+    UpdatePasswordRequest:
+      type: object
+      required: [email, code, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        code:
+          $ref: '#/components/schemas/ConfirmationCode'
+        password:
+          $ref: '#/components/schemas/NewPassword'
+    SignInRequest:
+      description: The two consent fields go together. They are needed only after the answer 428.
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          minLength: 1
+        personalDataConsent:
+          $ref: '#/components/schemas/PersonalDataConsent'
+        personalDataConsentVersion:
+          $ref: '#/components/schemas/PersonalDataConsentVersion'
+    SignInResponse:
+      type: object
+      required: [accessToken, user]
+      properties:
+        accessToken:
+          description: The same token as in the cookie, for clients without cookies.
+          type: string
+        user:
+          $ref: './definitions.yaml#/components/schemas/PublicUser'
+    MeResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: './definitions.yaml#/components/schemas/PublicUser'
+    RefreshResponse:
+      type: object
+      required: [success, user]
+      properties:
+        success:
+          type: boolean
+        user:
+          $ref: './definitions.yaml#/components/schemas/PublicUser'
+    OAuthConsentRequest:
+      type: object
+      required: [token, personalDataConsent, personalDataConsentVersion]
+      properties:
+        token:
+          description: The token from the address of the consent page.
+          type: string
+          minLength: 32
+          maxLength: 2000
+        personalDataConsent:
+          $ref: '#/components/schemas/PersonalDataConsent'
+        personalDataConsentVersion:
+          $ref: '#/components/schemas/PersonalDataConsentVersion'
+    TextResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    SuccessResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean

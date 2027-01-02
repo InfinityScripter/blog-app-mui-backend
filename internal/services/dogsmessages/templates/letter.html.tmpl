@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{.Title}}</title>
+</head>
+<body style="margin:0;padding:0;background:#f6f3ec;">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{.Preheader}}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f3ec;padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;">
+          <tr>
+            <td style="background:#232920;border-radius:16px 16px 0 0;padding:20px 28px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="font:700 18px/1.3 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#ffffff;">🐾 DOG-CITY</td>
+                  <td align="right" style="font:400 13px/1.3 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#c9cec0;">Виктория Фролова · кинолог</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#fdfcf8;border:1px solid #e3ddcd;border-top:none;border-radius:0 0 16px 16px;padding:32px 28px;">
+              <div style="display:inline-block;padding:6px 14px;border-radius:999px;background:{{.Chip.Background}};color:{{.Chip.Ink}};font:600 13px/1.2 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;margin:0 0 16px;">{{.Chip.Text}}</div>
+              <h1 style="margin:0 0 12px;font:700 22px/1.3 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#22271f;">{{.Title}}</h1>
+              <p style="margin:0 0 20px;font:400 15px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#22271f;">{{escape .Lead}}</p>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f3ec;border:1px solid #e3ddcd;border-radius:12px;padding:6px 18px;margin:0 0 24px;">
+                {{range $index, $row := .Rows}}
+        <tr>
+          <td style="padding:10px 0;border-top:{{if $index}}1px solid #e3ddcd{{else}}none{{end}};font:400 14px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5d6355;width:96px;vertical-align:top;">{{.Label}}</td>
+          <td style="padding:10px 0;border-top:{{if $index}}1px solid #e3ddcd{{else}}none{{end}};font:600 14px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#22271f;">{{escape .Value}}</td>
+        </tr>{{end}}
+              </table>
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="border-radius:999px;background:#3f6b35;">
+                    <a href="{{.PortalURL}}" style="display:inline-block;padding:13px 32px;font:600 15px/1.2 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#ffffff;text-decoration:none;border-radius:999px;">Мои заявки</a>
+                  </td>
+                </tr>
+              </table>
+              {{with .Calendar}}<p style="margin:14px 0 0;font:400 14px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5d6355;">
+         ➕ Добавить занятие в календарь:
+         <a href="{{.Google}}" style="color:#3f6b35;text-decoration:underline;">Google</a>
+         &nbsp;·&nbsp;
+         <a href="{{.File}}" style="color:#3f6b35;text-decoration:underline;">Apple / iPhone (.ics)</a>
+       </p>{{end}}
+              {{with .Outro}}<p style="margin:20px 0 0;font:400 14px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5d6355;">{{.}}</p>{{end}}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:20px 28px;">
+              <p style="margin:0 0 6px;font:600 13px/1.5 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#22271f;">Кинологический центр «DOG-CITY»</p>
+              <p style="margin:0 0 2px;font:400 13px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5d6355;">Ноябрьск, ул. Молодёжная, 4 — центр «DOG-CITY» · <a href="https://yandex.ru/maps/11231/noyabrsk/house/molodyozhnaya_ulitsa_4/Y0wYcgZkTEQGQFhpfX10c3xnYQ==/?ll=75.414861%2C63.151911&z=17" style="color:#3f6b35;">маршрут</a></p>
+              <p style="margin:0 0 10px;font:400 13px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5d6355;">Телефон: <a href="tel:+79222541487" style="color:#3f6b35;text-decoration:none;">+7 922 254 14 87</a></p>
+              <p style="margin:0;font:400 12px/1.6 -apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#5d6355;">Вы получили это письмо, потому что оставили заявку на занятие. Есть вопрос — просто ответьте на письмо.</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>

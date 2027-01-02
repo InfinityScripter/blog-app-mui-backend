@@ -1,0 +1,180 @@
+openapi: 3.0.3
+info:
+  title: System metrics
+  description: Load of the server for the admin page. The page asks every few seconds.
+  version: 1.0.0
+paths:
+  /api/admin/system-metrics:
+    get:
+      operationId: AdminSystemMetricsGet
+      summary: Processor, memory, disk, this process and the database right now.
+      tags: [system-metrics]
+      x-middlewares:
+        auth: admin
+      responses:
+        '200':
+          description: The measurements. A source that cannot be read gives null where null is allowed, and zero elsewhere.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemMetricsResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  schemas:
+    HostMetrics:
+      type: object
+      required: [hostname, platform, kernel, distro, uptimeSeconds, timestamp]
+      properties:
+        hostname:
+          type: string
+        platform:
+          type: string
+          example: linux
+        kernel:
+          type: string
+        distro:
+          type: string
+          nullable: true
+        uptimeSeconds:
+          type: integer
+          format: int64
+        timestamp:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+    CpuMetrics:
+      type: object
+      required: [cores, loadAvg, usagePercent]
+      properties:
+        cores:
+          type: integer
+        loadAvg:
+          description: Load average for 1, 5 and 15 minutes.
+          type: array
+          items:
+            type: number
+            format: double
+        usagePercent:
+          description: Average since the previous request.
+          type: number
+          format: double
+          nullable: true
+    SwapMetrics:
+      type: object
+      required: [totalBytes, usedBytes, usedPercent]
+      properties:
+        totalBytes:
+          type: integer
+          format: int64
+        usedBytes:
+          type: integer
+          format: int64
+        usedPercent:
+          type: number
+          format: double
+    MemoryMetrics:
+      type: object
+      required: [totalBytes, usedBytes, availableBytes, usedPercent, swap]
+      properties:
+        totalBytes:
+          type: integer
+          format: int64
+        usedBytes:
+          type: integer
+          format: int64
+        availableBytes:
+          type: integer
+          format: int64
+        usedPercent:
+          type: number
+          format: double
+        swap:
+          description: Null when the server has no swap.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/SwapMetrics'
+    DiskMetrics:
+      type: object
+      required: [mount, totalBytes, usedBytes, availableBytes, usedPercent, inodesUsedPercent]
+      properties:
+        mount:
+          type: string
+        totalBytes:
+          type: integer
+          format: int64
+        usedBytes:
+          type: integer
+          format: int64
+        availableBytes:
+          type: integer
+          format: int64
+        usedPercent:
+          description: The same number as in df, without the space that is reserved for root.
+          type: number
+          format: double
+        inodesUsedPercent:
+          description: Null when the file system does not count inodes.
+          type: number
+          format: double
+          nullable: true
+    ProcessMetrics:
+      type: object
+      required: [pid, nodeVersion, uptimeSeconds, rssBytes, heapUsedBytes, heapTotalBytes]
+      properties:
+        pid:
+          type: integer
+        nodeVersion:
+          description: Version of the runtime. The site reads it by this name, the value is the version of Go.
+          type: string
+          example: go1.27.5
+        uptimeSeconds:
+          type: integer
+          format: int64
+        rssBytes:
+          type: integer
+          format: int64
+        heapUsedBytes:
+          description: Objects in the heap, together with those that the garbage collector has not removed yet.
+          type: integer
+          format: uint64
+        heapTotalBytes:
+          description: Memory for the heap that the process holds and has not returned to the system.
+          type: integer
+          format: uint64
+    DatabaseMetrics:
+      type: object
+      required: [sizeBytes, activeConnections]
+      properties:
+        sizeBytes:
+          type: integer
+          format: int64
+          nullable: true
+        activeConnections:
+          type: integer
+          format: int64
+          nullable: true
+    SystemMetrics:
+      type: object
+      required: [host, cpu, memory, disk, process, database]
+      properties:
+        host:
+          $ref: '#/components/schemas/HostMetrics'
+        cpu:
+          $ref: '#/components/schemas/CpuMetrics'
+        memory:
+          $ref: '#/components/schemas/MemoryMetrics'
+        disk:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/DiskMetrics'
+        process:
+          $ref: '#/components/schemas/ProcessMetrics'
+        database:
+          $ref: '#/components/schemas/DatabaseMetrics'
+    SystemMetricsResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/SystemMetrics'

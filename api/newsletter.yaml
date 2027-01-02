@@ -1,0 +1,204 @@
+openapi: 3.0.3
+info:
+  title: Newsletter
+  description: Subscription by e-mail with a confirmation letter, and the digest.
+  version: 1.0.0
+paths:
+  /api/newsletter/subscribe:
+    post:
+      operationId: NewsletterSubscribePost
+      summary: Save the address and send a letter with a confirmation link.
+      tags: [newsletter]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+        rate-limit: {name: newsletter.subscribe, requests: 5, window: 1m}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubscribeRequest'
+      responses:
+        '201':
+          description: The mail server accepted the letter, the subscription waits for the confirmation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriberResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/newsletter/confirm:
+    get:
+      operationId: NewsletterConfirmGet
+      summary: Confirm the subscription with the token from the letter. The token works once.
+      tags: [newsletter]
+      x-middlewares:
+        auth: none
+        feature: pdCollection
+        rate-limit: {name: newsletter.confirm, requests: 20, window: 1m}
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: The subscription is confirmed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubscriberResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/newsletter/unsubscribe:
+    get:
+      operationId: NewsletterUnsubscribeGet
+      summary: Stop the letters. It works without the flag and any number of times.
+      tags: [newsletter]
+      x-middlewares:
+        auth: none
+        rate-limit: {name: newsletter.unsubscribe, requests: 20, window: 1m}
+      parameters:
+        - $ref: '#/components/parameters/Token'
+      responses:
+        '200':
+          description: The address gets no more letters.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnsubscribedResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+  /api/newsletter/send:
+    post:
+      operationId: NewsletterSendPost
+      summary: Send the digest to every confirmed subscriber.
+      description: |
+        The answer comes after the last letter, so with many subscribers it takes minutes. The client and the proxy
+        in front of the service need a timeout of 20 minutes too. A repeated request sends the digest to everyone again.
+      tags: [newsletter]
+      x-middlewares:
+        auth: admin
+        # Longer than digestTimeout of the service and the last letter together.
+        write-timeout: 20m
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendDigestRequest'
+      responses:
+        '200':
+          description: How many letters the mail server accepted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SentDigestResponse'
+        default:
+          $ref: './definitions.yaml#/components/responses/Error'
+components:
+  parameters:
+    Token:
+      name: token
+      description: Optional for the spec only. The handler refuses a request without it, after the flag is checked.
+      in: query
+      schema:
+        type: string
+  schemas:
+    SubscribeRequest:
+      type: object
+      required: [email, personalDataConsent, personalDataConsentVersion]
+      properties:
+        email:
+          type: string
+          maxLength: 255
+          pattern: '^\s*[A-Za-z0-9_''+-]+(\.[A-Za-z0-9_''+-]+)*@([A-Za-z0-9][A-Za-z0-9-]*\.)+[A-Za-z]{2,}\s*$'
+          x-error-message: Invalid email address
+        personalDataConsent:
+          description: Only an explicit consent is accepted.
+          type: boolean
+          enum: [true]
+        personalDataConsentVersion:
+          description: The edition of the privacy policy that the person has seen.
+          type: string
+          enum: ['2026-07-22']
+    Subscriber:
+      type: object
+      required: [id, email, status, createdAt, confirmedAt]
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        status:
+          type: string
+          enum: [pending, confirmed, unsubscribed]
+        createdAt:
+          $ref: './definitions.yaml#/components/schemas/Timestamp'
+        confirmedAt:
+          description: null until the confirmation.
+          type: string
+          format: date-time
+          nullable: true
+          x-go-type: timestamp.Timestamp
+          x-go-type-import:
+            path: github.com/InfinityScripter/blog-app-mui-backend/internal/timestamp
+    SubscriberData:
+      type: object
+      required: [subscriber]
+      properties:
+        subscriber:
+          $ref: '#/components/schemas/Subscriber'
+    SubscriberResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/SubscriberData'
+    Unsubscribed:
+      type: object
+      required: [email, status]
+      properties:
+        email:
+          type: string
+        status:
+          type: string
+          enum: [unsubscribed]
+    UnsubscribedResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/Unsubscribed'
+    SendDigestRequest:
+      type: object
+      required: [subject, html]
+      properties:
+        subject:
+          type: string
+          maxLength: 300
+          pattern: '[^\p{Z}\p{C}]'
+        html:
+          description: The body of the letter. The service adds a link to unsubscribe.
+          type: string
+          maxLength: 200000
+          pattern: '[^\p{Z}\p{C}]'
+    SentDigest:
+      type: object
+      required: [sent, failed]
+      properties:
+        sent:
+          type: integer
+        failed:
+          description: Letters that the mail server refused or that the service had no time to send.
+          type: integer
+    SentDigestResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+        data:
+          $ref: '#/components/schemas/SentDigest'

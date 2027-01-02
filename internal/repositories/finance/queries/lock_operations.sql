@@ -1,0 +1,1 @@
+LOCK TABLE finance_operations IN SHARE ROW EXCLUSIVE MODE
