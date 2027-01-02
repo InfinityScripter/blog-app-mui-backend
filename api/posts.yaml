@@ -345,6 +345,8 @@ paths:
       tags: [posts]
       x-middlewares:
         auth: user
+        # Every list of posts carries the comments, so the site reads them for each of its pages.
+        rate-limit: {name: post.comment, requests: 10, window: 1m}
       parameters:
         - name: id
           in: path
@@ -480,8 +482,10 @@ components:
       properties:
         name:
           type: string
+          maxLength: 300
         avatarUrl:
           type: string
+          maxLength: 2000
           nullable: true
     PostAuthor:
       description: The name and the picture at the moment of writing.
@@ -712,15 +716,20 @@ components:
       nullable: true
       oneOf:
         - type: array
+          maxItems: 50
           items:
             type: string
+            maxLength: 200
         - type: string
+          maxLength: 10000
       x-go-type: json.RawMessage
       x-go-type-skip-optional-pointer: true
+      x-error-message: Не больше 50 слов, каждое до 200 символов
     CoverLocation:
       description: The site puts this value into the address of a picture, so a script or inline data is refused.
       type: string
       pattern: '^[\s\v\p{Z}\x{FEFF}]*$|^[hH][tT][tT][pP][sS]?://|^/'
+      maxLength: 2000
     UploadedCover:
       type: object
       properties:
@@ -759,6 +768,7 @@ components:
           $ref: '#/components/schemas/PostSummary'
         favoritePerson:
           type: array
+          maxItems: 50
           items:
             $ref: '#/components/schemas/FavoritePerson'
     NewPostRequest:
@@ -786,6 +796,7 @@ components:
           $ref: '#/components/schemas/PostSummary'
         favoritePerson:
           type: array
+          maxItems: 50
           items:
             $ref: '#/components/schemas/FavoritePerson'
     PublishPostRequest:
@@ -797,7 +808,8 @@ components:
     CommentMessage:
       type: string
       pattern: '[^\p{Z}\p{C}]'
-      x-error-message: must not be empty
+      maxLength: 5000
+      x-error-message: Нужен текст от 1 до 5000 символов
     AddCommentRequest:
       type: object
       required: [message]
@@ -810,6 +822,7 @@ components:
           nullable: true
         tagUser:
           type: string
+          maxLength: 300
           nullable: true
     EditCommentRequest:
       type: object

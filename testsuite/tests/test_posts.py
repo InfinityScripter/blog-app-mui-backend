@@ -547,11 +547,14 @@ async def test_longest_post(service_client, author):
     ({'title': 'я' * 301}, 'title: Нужен заголовок от 1 до 300 символов'),
     ({'description': 'я' * 1001}, 'description: Не больше 1000 символов'),
     ({'metaDescription': 'я' * 1001}, 'metaDescription: Не больше 1000 символов'),
+    ({'tags': ['я'] * 51}, 'tags: Не больше 50 слов, каждое до 200 символов'),
+    ({'metaKeywords': ['я' * 201]}, 'metaKeywords: Не больше 50 слов, каждое до 200 символов'),
+    ({'coverUrl': f'https://example.com/{"я" * 2000}'}, 'coverUrl: must be an http(s) URL or a site-relative path'),
     (
         {'content': 'я' * 50_001},
         'content: Текст вместе с разметкой длиннее 50 000 символов. Сократите его или разделите на два поста',
     ),
-], ids=['title', 'description', 'meta', 'content'])
+], ids=['title', 'description', 'meta', 'tags', 'keywords', 'cover', 'content'])
 async def test_too_long_post(service_client, full_post, author, bot_auth, select, changes, message):
     for method, path, headers in (
         ('POST', '/api/post/new', author),
@@ -982,6 +985,19 @@ async def test_comment_refusals(service_client, full_post, reader, select, metho
     assert select('SELECT comments FROM posts') == [{'comments': COMMENTS}]
 
 
+@pytest.mark.go_only('the previous backend had no limits')
+@pytest.mark.parametrize('method, body, status', [
+    ('post', {'message': 'я' * 5000}, 200),
+    ('post', {'message': 'я' * 5001}, 400),
+    ('put', {'commentId': 'comment-1', 'message': 'я' * 5001}, 400),
+    ('post', {'message': 'a', 'tagUser': 'я' * 301}, 400),
+])
+async def test_comment_length(service_client, full_post, reader, method, body, status):
+    response = await service_client.request(method, '/api/post/post-1/comments', json=body, headers=reader)
+
+    assert response.status == status
+
+
 @pytest.mark.parametrize('method, body', [
     ('post', {'message': 'a'}),
     ('put', {'commentId': 'comment-1', 'message': 'a'}),
@@ -1073,6 +1089,7 @@ async def test_reading_limit(service_client, path, reading_limit):
 @pytest.mark.parametrize('method, path, limit', [
     ('get', '/api/post/search', 30),
     ('post', '/api/post/absent/view', 30),
+    pytest.param('post', '/api/post/absent/comments', 10, marks=pytest.mark.go_only('the previous backend had no limits')),
 ])
 async def test_rate_limit(service_client, method, path, limit):
     headers = {'X-Test-Rate-Limit': '1'}
