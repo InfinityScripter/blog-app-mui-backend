@@ -1,6 +1,5 @@
 #!/bin/bash
-# Steps 2, 3 and 6 of docs/deploy.md after the first release: copies of the databases, settings that the old service did not
-# know, the history of measurements. Every step can be repeated.
+# Puts a new secret of the Yandex application into the settings. The value comes encrypted for the key of this server.
 set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
@@ -8,45 +7,35 @@ settings=/opt/blog-backend/.env.production
 key=/root/.ops-first-release.pem
 cd /
 
-release=$(systemctl show blog-backend -p WorkingDirectory --value)
-case $release in
-  /opt/blog-app/backend-releases/*) ;;
-  *) echo "The service does not run a release in Go"; exit 1 ;;
-esac
+value() { sed -nE "s/^$1=//p" "$2" | tail -n 1 | tr -d "\r\n\"'"; }
 
-for name in blog_app dogs_teacher; do
-  copy=/root/$name-$(date +%F).sql.gz
-  [ -s "$copy" ] || sudo -u postgres pg_dump "$name" | gzip > "$copy"
-  gzip -t "$copy"
-  echo "The copy of $name: $(stat -c %s "$copy") bytes"
-done
-
-[ -e "$settings.node" ] || cp -p "$settings" "$settings.node"
-
-# add NAME VALUE : a line for a setting that is not there yet. Single quotes: systemd takes the text between them as it is.
-add() {
-  if grep -q "^$1=" "$settings"; then
-    echo "$1 is there already"
-  else
-    [ -z "$(tail -c 1 "$settings")" ] || echo >> "$settings"
-    printf "%s='%s'\n" "$1" "$2" >> "$settings"
-    echo "$1 is added"
-  fi
+# ask ID SECRET : what Yandex answers to a false code. It looks at the pair first: a wrong one is "invalid_client".
+ask() {
+  curl -s -m 20 https://oauth.yandex.ru/token --data @- <<< "grant_type=authorization_code&code=1&client_id=$1&client_secret=$2" \
+    | grep -oE '"error": ?"[a-z_]+"' || echo "no answer"
 }
 
-openssl pkeyutl -decrypt -inkey "$key" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$here/rules.key" -out "$here/k"
-rules=$(openssl enc -d -aes-256-cbc -pbkdf2 -in "$here/rules.enc" -pass "file:$here/k")
-[ "${rules:0:1}${rules: -1}" = '{}' ] || { echo "The rules are broken"; exit 1; }
+secret=$(openssl pkeyutl -decrypt -inkey "$key" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$here/yandex.key")
+[[ $secret =~ ^[A-Za-z0-9_-]{20,64}$ ]] || { echo "The new value does not look like a secret"; exit 1; }
 
-add JWT_REFRESH_EXPIRES_IN 30d
-add FINANCE_PERSONAL_RULES "$rules"
+id=$(value YANDEX_CLIENT_ID "$settings")
+old=$(value YANDEX_CLIENT_SECRET "$settings")
+echo "The value is another one: $([ "$secret" != "$old" ] && echo yes || echo no)"
+answer=$(ask "$id" "$secret")
+echo "Yandex about the new pair: $answer"
+echo "Yandex about the old pair: $(ask "$id" "$old")"
+case $answer in
+  *invalid_client*|"no answer") echo "Nothing is changed"; exit 1 ;;
+esac
 
-cd "$release"
-gunzip -c "$here/latest.json.gz" > /root/latest.json
-./release.sh run import-benchmarks /root/latest.json < /dev/null
-./release.sh activate < /dev/null
+# The previous service has copies of the settings, they are needed for a return to it.
+for file in "$settings" "$settings.node" /opt/blog-app/backend/.env; do
+  [ -f "$file" ] || continue
+  sed -i -f /dev/stdin "$file" <<< "s/^YANDEX_CLIENT_SECRET=.*/YANDEX_CLIENT_SECRET=$secret/"
+  echo "$file: $([ "$(value YANDEX_CLIENT_SECRET "$file")" = "$secret" ] && echo new || echo "NOT changed")"
+done
 
-echo "== after that"
+release=$(systemctl show blog-backend -p WorkingDirectory --value)
+"$release/release.sh" activate < /dev/null
 curl -fsS http://127.0.0.1:7272/ping; echo
-sudo -u postgres psql blog_app -Atc 'select count(*), max(published_at) from benchmark_snapshots' < /dev/null
-journalctl -u blog-backend --since '-2 min' -o cat --no-pager | grep -E '"level":"(warn|error|fatal|panic)"' | grep -oE '"msg":"[^"]*"' | sort | uniq -c || true
+rm -f /root/latest.json
