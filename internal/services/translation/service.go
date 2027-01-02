@@ -59,11 +59,20 @@ type service struct {
 	background sync.WaitGroup
 	stopping   chan struct{}
 	isWarming  atomic.Bool
+
+	attemptsMutex sync.Mutex
+	attempts      map[attemptKey]*attempt
 }
 
 // New creates the service.
 func New(repository translationsrepo.Repository, translator translator.Translator, logger *zap.Logger) Service {
-	return &service{repository: repository, translator: translator, logger: logger, stopping: make(chan struct{})}
+	return &service{
+		repository: repository,
+		translator: translator,
+		logger:     logger,
+		stopping:   make(chan struct{}),
+		attempts:   map[attemptKey]*attempt{},
+	}
 }
 
 func (s *service) TranslateSummaries(ctx context.Context, posts []entities.Post, lang entities.Lang) []entities.Post {
@@ -153,27 +162,11 @@ func (s *service) translateForReader(
 	lang entities.Lang,
 	scope entities.TranslationScope,
 ) (entities.Translation, bool) {
-	done := make(chan entities.Translation, 1)
-
-	s.start(ctx, func(ctx context.Context) {
-		defer close(done)
-
-		translation, err := s.translate(ctx, texts, lang, scope)
-		if err == nil {
-			done <- translation
-
-			return
-		}
-
-		// The provider is not guilty when the service stops.
-		if ctx.Err() == nil {
-			s.save(ctx, newTranslation(texts, lang, scope, entities.TranslationFailed))
-		}
-	})
+	current := s.join(ctx, texts, lang, scope, true)
 
 	select {
-	case translation, ok := <-done:
-		return translation, ok
+	case <-current.done:
+		return current.translation, current.err == nil
 	case <-ctx.Done():
 		return entities.Translation{}, false
 	}

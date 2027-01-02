@@ -3,6 +3,7 @@ package translation
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -23,8 +24,9 @@ type fixture struct {
 	repository *repositorymocks.MockRepository
 	translator *translatormocks.MockTranslator
 	service    Service
-	// saved collects what the service wrote.
-	saved []entities.Translation
+	// saved collects what the service wrote. Two translations may end at the same time.
+	saved      []entities.Translation
+	savedMutex sync.Mutex
 }
 
 // newFixture needs the test of a bubble, where time is not real.
@@ -40,6 +42,9 @@ func newFixture(t *testing.T) *fixture {
 
 	f.repository.EXPECT().SaveTranslation(gomock.Any(), gomock.Any()).AnyTimes().
 		DoAndReturn(func(ctx context.Context, translation entities.Translation) error {
+			f.savedMutex.Lock()
+			defer f.savedMutex.Unlock()
+
 			f.saved = append(f.saved, translation)
 
 			return ctx.Err()
@@ -302,6 +307,46 @@ func TestTranslatePostSurvivesTheReader(t *testing.T) {
 	})
 }
 
+func TestReadersOfOnePostShareTheTranslation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFixture(t)
+		// arrange: the provider needs longer than the first reader waits
+		post := newPost("a")
+
+		f.store()
+		f.answer(30 * time.Second).Times(3)
+
+		// act
+		first := f.service.TranslatePost(t.Context(), post, entities.LangEN)
+		second := f.service.TranslatePost(t.Context(), post, entities.LangEN)
+
+		// assert
+		require.Equal(t, post, first)
+		require.Equal(t, "[EN] Заголовок a", second.Title)
+		require.Len(t, f.saved, 1)
+	})
+}
+
+func TestChangedPostNeedsAnotherTranslation(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFixture(t)
+		// arrange: the author corrects the title while the old one is being translated
+		changed := newPost("a")
+		changed.Title = "Без опечатки"
+
+		f.store()
+		f.answer(time.Second).Times(2 * 3)
+		f.service.WarmPost(t.Context(), newPost("a"))
+		synctest.Wait()
+
+		// act
+		got := f.service.TranslatePost(t.Context(), changed, entities.LangEN)
+
+		// assert
+		require.Equal(t, "[EN] Без опечатки", got.Title)
+	})
+}
+
 func TestSilentProviderIsAFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(t)
@@ -321,8 +366,8 @@ func TestSilentProviderIsAFailure(t *testing.T) {
 func TestCancelReleasesReaders(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFixture(t)
-		// arrange: one reader waits for the provider, another one comes during the shutdown
-		post, start := newPost("a"), time.Now()
+		// arrange: one reader waits for the provider, another one comes for another post during the shutdown
+		post, another, start := newPost("a"), newPost("b"), time.Now()
 
 		f.store()
 		f.answer(time.Hour).Times(2)
@@ -336,11 +381,11 @@ func TestCancelReleasesReaders(t *testing.T) {
 		// act
 		f.service.Cancel()
 
-		second := f.service.TranslatePost(t.Context(), post, entities.LangEN)
+		second := f.service.TranslatePost(t.Context(), another, entities.LangEN)
 
 		// assert
 		require.Equal(t, post, <-first)
-		require.Equal(t, post, second)
+		require.Equal(t, another, second)
 		require.Zero(t, time.Since(start))
 		require.Empty(t, f.saved, "the provider is not guilty")
 	})

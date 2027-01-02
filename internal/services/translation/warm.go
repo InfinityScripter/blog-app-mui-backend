@@ -69,7 +69,6 @@ func (s *service) warmPosts(ctx context.Context, posts []entities.PostTexts, lan
 	)
 }
 
-// warm does not save a failure: no reader has waited for it, so the first one may try again.
 func (s *service) warm(ctx context.Context, texts entities.PostTexts, lang entities.Lang, scope entities.TranslationScope) warmOutcome {
 	stored, err := s.getTranslation(ctx, texts.ID, lang)
 	if err != nil {
@@ -82,7 +81,10 @@ func (s *service) warm(ctx context.Context, texts entities.PostTexts, lang entit
 		return outcomeCached
 	}
 
-	if _, err = s.translate(ctx, texts, lang, scope); err != nil {
+	current := s.join(ctx, texts, lang, scope, false)
+	<-current.done
+
+	if current.err != nil {
 		return outcomeFailed
 	}
 

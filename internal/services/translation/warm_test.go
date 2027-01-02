@@ -31,6 +31,48 @@ func TestWarmPost(t *testing.T) {
 	})
 }
 
+func TestReaderJoinsTheWarmUp(t *testing.T) {
+	cases := []struct {
+		name    string
+		prepare func(f *fixture)
+		title   string
+		saved   entities.TranslationStatus
+	}{
+		{
+			name:    "and gets its translation",
+			prepare: func(f *fixture) { f.answer(time.Second).Times(3) },
+			title:   "[EN] Заголовок a",
+			saved:   entities.TranslationOK,
+		},
+		{
+			name:    "and its failure is remembered: the next readers do not ask the provider",
+			prepare: func(f *fixture) { f.answer(24 * time.Hour) },
+			title:   "Заголовок a",
+			saved:   entities.TranslationFailed,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newFixture(t)
+				f.store()
+				tc.prepare(f)
+				f.service.WarmPost(t.Context(), newPost("a"))
+				synctest.Wait()
+
+				got := f.service.TranslatePost(t.Context(), newPost("a"), entities.LangEN)
+
+				time.Sleep(translationTimeout)
+				synctest.Wait()
+				require.Equal(t, tc.title, got.Title)
+				require.Len(t, f.saved, 1)
+				require.Equal(t, tc.saved, f.saved[0].Status)
+			})
+		})
+	}
+}
+
 func TestWarmAll(t *testing.T) {
 	full, summary, refused, unknown := newPost("full"), newPost("summary"), newPost("refused"), newPost("unknown")
 
